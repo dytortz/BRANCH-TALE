@@ -1,0 +1,29 @@
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        # 关掉 model_ 保护命名空间，否则 model_version 这种字段会报警告
+        protected_namespaces=(),
+    )
+
+    app_name: str = "StoryWeave"
+    db_url: str = "sqlite:///./storyweave.db"
+
+    # 缓存键的三段版本号：从第一天就占位，D4 起真正生效
+    prompt_version: str = "v1"
+    model_version: str = "deepseek-chat"
+    graph_version: int = 1
+
+    cache_backend: str = "memory"
+    orch_impl: str = "pipeline"
+
+    llm_api_key: str = ""
+    llm_base_url: str = "https://api.deepseek.com"
+    llm_model: str = "deepseek-chat"
+
+
+settings = Settings()
