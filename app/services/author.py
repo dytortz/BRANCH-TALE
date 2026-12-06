@@ -1,6 +1,6 @@
-"""D7：作者端读写服务。
+"""D8：作者端读写服务 + 审核状态机。
 
-routers 只做参数校验、跳转与错误码；表怎么查、字段怎么校验都在这里。
+routers 只做参数校验、跳转与错误码；表怎么查、状态怎么迁移都在这里。
 """
 from __future__ import annotations
 
@@ -12,6 +12,13 @@ from app.models import Choice, Node, Story, utcnow
 
 STATUSES = ("draft", "needs_review", "published")
 STATUS_LABELS = {"draft": "草稿", "needs_review": "待审", "published": "已发布"}
+
+# D8 审核状态机：当前状态 → 允许的下一状态（含自身，表示不改状态）
+TRANSITIONS: dict[str, set[str]] = {
+    "draft": {"draft", "needs_review"},
+    "needs_review": {"needs_review", "published", "draft"},
+    "published": {"published", "needs_review"},
+}
 
 
 @dataclass(frozen=True)
@@ -61,10 +68,23 @@ def status_label(status: str) -> str:
     return STATUS_LABELS.get(status, status)
 
 
+def allowed_statuses(current: str) -> list[str]:
+    """给编辑页的下拉框用：当前状态 + 允许迁移到的状态。"""
+    allowed = TRANSITIONS.get(current, {current})
+    return [s for s in STATUSES if s in allowed]
+
+
 def _check_status(status: str) -> str:
     if status not in STATUSES:
         raise ValueError("状态不合法")
     return status
+
+
+def _check_transition(current: str, target: str) -> None:
+    if target not in TRANSITIONS.get(current, {current}):
+        raise ValueError(
+            f"状态迁移不合法：{status_label(current)} → {status_label(target)}"
+        )
 
 
 def get_story(session: Session, story_id: str) -> Story | None:
@@ -164,9 +184,7 @@ def published_entries(session: Session) -> list[PublishedEntry]:
     entries: list[PublishedEntry] = []
     for story in session.exec(select(Story).order_by(Story.created_at)).all():
         nodes = [
-            n
-            for n in list_nodes(session, story.id)
-            if n.status == "published"
+            n for n in list_nodes(session, story.id) if n.status == "published"
         ]
         if not nodes:
             continue
@@ -181,6 +199,29 @@ def published_entries(session: Session) -> list[PublishedEntry]:
     return entries
 
 
+def create_story(session: Session, *, title: str, premise: str) -> Story:
+    if not title.strip():
+        raise ValueError("作品标题不能为空")
+    story = Story(title=title.strip(), premise=premise.strip())
+    session.add(story)
+    session.commit()
+    session.refresh(story)
+    return story
+
+
+def update_story(
+    session: Session, story: Story, *, title: str, premise: str
+) -> Story:
+    if not title.strip():
+        raise ValueError("作品标题不能为空")
+    story.title = title.strip()
+    story.premise = premise.strip()
+    session.add(story)
+    session.commit()
+    session.refresh(story)
+    return story
+
+
 def create_node(
     session: Session,
     story_id: str,
@@ -188,20 +229,19 @@ def create_node(
     chapter: int,
     title: str,
     content: str,
-    status: str,
 ) -> Node:
+    """新节点一律是草稿：要发布必须先提交审核（D8 状态机）。"""
     if not title.strip():
         raise ValueError("标题不能为空")
     if chapter < 1:
         raise ValueError("章节必须是正整数")
-    _check_status(status)
 
     node = Node(
         story_id=story_id,
         chapter=chapter,
         title=title.strip(),
         prewritten_content=content.strip(),
-        status=status,
+        status="draft",
         source="author",
     )
     session.add(node)
@@ -224,6 +264,7 @@ def update_node(
     if chapter < 1:
         raise ValueError("章节必须是正整数")
     _check_status(status)
+    _check_transition(node.status, status)
 
     node.chapter = chapter
     node.title = title.strip()

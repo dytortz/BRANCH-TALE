@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+
+{% block title %}作者口令 · StoryWeave{% endblock %}
+
+{% block content %}
+<section class="login">
+  <p class="chapter__kicker">作者入口</p>
+  <h1 class="chapter__title">作者工作台</h1>
+
+  {% if not locked %}
+  <p class="timeline__hint">未设置作者口令，仅本机可访问。</p>
+  <p class="form-actions"><a class="button" href="/author">进入工作台</a></p>
+  {% else %}
+  {% if error %}<p class="form-error">{{ error }}</p>{% endif %}
+  <form class="admin-form" method="post" action="/author/login">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label class="field">
+      <span class="field__label">口令</span>
+      <input class="field__input" type="password" name="password" required autofocus>
+    </label>
+    <p class="form-actions">
+      <button class="button" type="submit">进入</button>
+      <a class="link" href="/">回入口页</a>
+    </p>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

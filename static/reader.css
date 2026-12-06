@@ -650,3 +650,20 @@ body {
 
 .button--danger { border-color: #c98a7d; color: #8c3b2e; }
 .button--danger:hover { border-color: var(--accent); color: var(--accent); }
+
+
+
+/* ---------- D8：登录与工具栏 ---------- */
+
+.login { max-width: 26rem; }
+
+.admin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .7rem;
+  align-items: center;
+  margin: 1rem 0 1.6rem;
+}
+
+.admin-toolbar form { margin: 0; }
+

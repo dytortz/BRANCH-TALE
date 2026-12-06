@@ -5,13 +5,15 @@ from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
+from app.config import settings
 from app.db import get_session
 from app.main import app
 from app.seed import seed_demo
 
 
 @pytest.fixture()
-def client():
+def client(monkeypatch):
+    monkeypatch.setattr(settings, "author_password", "")
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -27,7 +29,7 @@ def client():
 
     app.dependency_overrides[get_session] = override_session
     try:
-        yield TestClient(app)  # 不用 with，避免触发 lifespan 去碰真实库
+        yield TestClient(app, client=("127.0.0.1", 50000))
     finally:
         app.dependency_overrides.clear()
 
@@ -40,6 +42,16 @@ def _take_step(client, choice_id):
 def _first_rollback_target(html):
     match = re.search(r'/read/rollback/([0-9a-f]{32})', html)
     return match.group(1) if match else None
+
+
+def _create_draft_node(client):
+    resp = client.post(
+        "/author/stories/graytower/nodes/new",
+        data={"chapter": "5", "title": "草稿章", "content": "还没发布。"},
+        follow_redirects=False,
+    )
+    assert resp.status_code == 303
+    return resp.headers["location"].split("/")[3]
 
 
 def test_root_renders_landing_cards(client):
@@ -94,7 +106,7 @@ def test_reader_keeps_existing_branch_cookie(client):
 
     second = client.get("/read/graytower-n2")
     assert second.status_code == 200
-    assert "set-cookie" not in second.headers  # 已有分支，不再下发
+    assert "set-cookie" not in second.headers
 
 
 def test_reader_shows_undo_after_a_step(client):
@@ -113,9 +125,9 @@ def test_timeline_lists_steps(client):
     resp = client.get("/read/graytower-n2/timeline")
     assert resp.status_code == 200
     assert "分支时间线" in resp.text
-    assert "推开铁门" in resp.text          # 第二步的选择
-    assert "灰塔" in resp.text              # 第一步的章节
-    assert resp.text.count("/read/rollback/") == 1  # 只有起点可回退
+    assert "推开铁门" in resp.text
+    assert "灰塔" in resp.text
+    assert resp.text.count("/read/rollback/") == 1
 
 
 def test_rollback_switches_branch(client):
@@ -135,14 +147,14 @@ def test_rollback_switches_branch(client):
     assert after and after != before
 
     page = client.get("/read/graytower-n1")
-    assert "残缺" in page.text              # 回到起点状态
+    assert "残缺" in page.text
 
 
 def test_rollback_rejects_other_branch(client):
     client.get("/read/graytower-n1")
     _take_step(client, "graytower-c1")
 
-    other = TestClient(app)
+    other = TestClient(app, client=("127.0.0.1", 50000))
     other.get("/read/graytower-n1")
     _take_step(other, "graytower-c1")
     other_target = _first_rollback_target(
@@ -155,7 +167,6 @@ def test_rollback_rejects_other_branch(client):
 
 
 def test_rollback_branch_has_no_undo(client):
-    """回退派生出的分支，parent 指向旧分支快照，不能当撤回目标。"""
     client.get("/read/graytower-n1")
     _take_step(client, "graytower-c1")
 
@@ -166,3 +177,23 @@ def test_rollback_branch_has_no_undo(client):
     page = client.get("/read/graytower-n1")
     assert "残缺" in page.text
     assert "撤回一步" not in page.text
+
+
+def test_draft_node_is_hidden(client):
+    node_id = _create_draft_node(client)
+    resp = client.get(f"/read/{node_id}")
+    assert resp.status_code == 404
+
+
+def test_choice_to_draft_is_pending(client):
+    node_id = _create_draft_node(client)
+    client.post(
+        "/author/nodes/graytower-n1/choices/new",
+        data={"text": "走进未发布的雪", "next_node_id": node_id, "sort_order": "9"},
+        follow_redirects=False,
+    )
+
+    page = client.get("/read/graytower-n1")
+    assert "走进未发布的雪" in page.text
+    assert f"/read/{node_id}" not in page.text
+    assert 'data-pending="1"' in page.text

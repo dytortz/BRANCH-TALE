@@ -6,7 +6,14 @@
 <article class="admin">
   <p class="chapter__kicker">作者工作台</p>
   <h1 class="chapter__title">作品</h1>
-  <p class="timeline__hint">D8 起这里需要口令；现在仅本机演示可用。</p>
+
+  <div class="admin-toolbar">
+    <a class="button" href="/author/stories/new">新建作品</a>
+    <a class="link" href="/">回入口页</a>
+    <form method="post" action="/author/logout">
+      <button class="button" type="submit">退出</button>
+    </form>
+  </div>
 
   {% if stories %}
   <table class="admin-table">
@@ -24,7 +31,10 @@
         <td>{{ s.published_count }}</td>
         <td>{{ s.review_count }}</td>
         <td>{{ s.choice_count }}</td>
-        <td><a class="button" href="/author/stories/{{ s.story.id }}">节点列表</a></td>
+        <td class="admin-actions">
+          <a class="button" href="/author/stories/{{ s.story.id }}">节点列表</a>
+          <a class="button" href="/author/stories/{{ s.story.id }}/edit">编辑作品</a>
+        </td>
       </tr>
       {% endfor %}
     </tbody>
@@ -32,7 +42,5 @@
   {% else %}
   <p class="ending">还没有作品。</p>
   {% endif %}
-
-  <p><a class="link" href="/">回入口页</a></p>
 </article>
 {% endblock %}

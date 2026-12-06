@@ -24,17 +24,20 @@
              value="{{ node.title if node else (form.title if form else '') }}">
     </label>
 
+    {% if mode == "edit" %}
     <label class="field">
-      <span class="field__label">状态</span>
+      <span class="field__label">状态（{{ labels[node.status] }} → 可迁移到）</span>
       <select class="field__input" name="status">
-        {% for status in statuses %}
-        <option value="{{ status }}"
-          {% if node and node.status == status %}selected{% elif not node and status == 'draft' %}selected{% endif %}>
+        {% for status in status_options %}
+        <option value="{{ status }}" {% if node.status == status %}selected{% endif %}>
           {{ labels[status] }}
         </option>
         {% endfor %}
       </select>
     </label>
+    {% else %}
+    <p class="admin-muted">新建节点一律为草稿；提交审核在编辑页里做。</p>
+    {% endif %}
 
     <label class="field">
       <span class="field__label">正文（预写内容）</span>

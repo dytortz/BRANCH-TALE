@@ -3,13 +3,15 @@ from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
+from app.config import settings
 from app.db import get_session
 from app.main import app
 from app.seed import seed_demo
 
 
 @pytest.fixture()
-def client():
+def client(monkeypatch):
+    monkeypatch.setattr(settings, "author_password", "")  # 本机免口令
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -25,7 +27,7 @@ def client():
 
     app.dependency_overrides[get_session] = override_session
     try:
-        yield TestClient(app)
+        yield TestClient(app, client=("127.0.0.1", 50000))
     finally:
         app.dependency_overrides.clear()
 
@@ -34,7 +36,6 @@ def _create_node(client, **overrides):
     payload = {
         "chapter": "3",
         "title": "塔下的门",
-        "status": "draft",
         "content": "新的一章。\n\n雪停了。",
     }
     payload.update(overrides)
@@ -68,6 +69,7 @@ def test_create_node_redirects_to_editor(client):
     page = client.get(location)
     assert page.status_code == 200
     assert "塔下的门" in page.text
+    assert "草稿" in page.text
 
     listing = client.get("/author/stories/graytower")
     assert "塔下的门" in listing.text
@@ -79,27 +81,35 @@ def test_create_node_requires_title(client):
     assert "标题不能为空" in resp.text
 
 
-def test_update_node_and_publish(client):
-    created = _create_node(client, status="draft")
-    location = created.headers["location"]
-    node_id = location.split("/")[3]
+def test_review_then_publish(client):
+    created = _create_node(client)
+    node_id = created.headers["location"].split("/")[3]
 
-    resp = client.post(
+    reviewed = client.post(
         f"/author/nodes/{node_id}/edit",
         data={
-            "chapter": "4",
-            "title": "雪停之后",
+            "chapter": "3",
+            "title": "塔下的门",
+            "status": "needs_review",
+            "content": "雪停了。",
+        },
+        follow_redirects=False,
+    )
+    assert reviewed.status_code == 303
+
+    published = client.post(
+        f"/author/nodes/{node_id}/edit",
+        data={
+            "chapter": "3",
+            "title": "塔下的门",
             "status": "published",
             "content": "雪停了。",
         },
-        follow_redirects=True,  # 跟随 303 到编辑页，才能看到「已保存」
+        follow_redirects=True,
     )
-    assert resp.status_code == 200
-    assert "雪停之后" in resp.text
-    assert "已保存" in resp.text
-
-    listing = client.get("/author/stories/graytower")
-    assert "雪停之后" in listing.text
+    assert published.status_code == 200
+    assert "已保存" in published.text
+    assert "已发布" in published.text
 
 
 def test_create_choice_on_node(client):

@@ -1,6 +1,7 @@
 """阅读器只读视图：把 ORM 对象压成模板能直接用的数据。
 
-这层存在的原因：routers 不许写业务（ARCHITECTURE §2），模板也不应该碰 session。
+D8：读者端只认 published —— 草稿节点返回 None（404），
+指向草稿的选择降级为「待写」，不暴露草稿的存在性。
 """
 from __future__ import annotations
 
@@ -89,18 +90,37 @@ def get_reader_view(
     parent_snapshot: BranchSnapshot | None,
 ) -> ReaderView | None:
     node = session.get(Node, node_id)
-    if node is None:
+    if node is None or node.status != "published":
         return None
 
     story = session.get(Story, node.story_id)
-    choices = session.exec(
+    rows = session.exec(
         select(Choice)
         .where(Choice.node_id == node.id)
         .order_by(Choice.sort_order, Choice.created_at)
     ).all()
 
+    choices: list[ChoiceView] = []
+    for choice in rows:
+        target = (
+            session.get(Node, choice.next_node_id) if choice.next_node_id else None
+        )
+        visible = target is not None and target.status == "published"
+        choices.append(
+            ChoiceView(
+                id=choice.id,
+                text=choice.text,
+                next_node_id=choice.next_node_id if visible else None,
+            )
+        )
+
     paragraphs = [p.strip() for p in node.prewritten_content.split("\n\n") if p.strip()]
     char_count = len("".join(node.prewritten_content.split()))
+
+    can_undo = (
+        parent_snapshot is not None
+        and parent_snapshot.branch_id == current_snapshot.branch_id
+    )
 
     return ReaderView(
         story_title=story.title if story else "未命名故事",
@@ -109,23 +129,12 @@ def get_reader_view(
         chapter=node.chapter,
         title=node.title,
         paragraphs=paragraphs,
-        choices=[
-            ChoiceView(id=c.id, text=c.text, next_node_id=c.next_node_id)
-            for c in choices
-        ],
+        choices=choices,
         char_count=char_count,
         characters=current_snapshot.character_state_json or {},
         branch_short=current_snapshot.branch_id[:8],
-        can_undo=(
-                parent_snapshot is not None
-                and parent_snapshot.branch_id == current_snapshot.branch_id
-        ),
-        undo_target_id=(
-            parent_snapshot.id
-            if parent_snapshot is not None
-               and parent_snapshot.branch_id == current_snapshot.branch_id
-            else None
-        ),
+        can_undo=can_undo,
+        undo_target_id=parent_snapshot.id if can_undo else None,
     )
 
 

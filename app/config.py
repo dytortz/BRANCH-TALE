@@ -33,5 +33,8 @@ class Settings(BaseSettings):
     llm_base_url: str = "https://api.deepseek.com"
     llm_model: str = "deepseek-chat"
 
+    # D8：作者端口令；为空时仅本机可访问
+    author_password: str = ""
+
 
 settings = Settings()
