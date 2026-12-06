@@ -264,3 +264,28 @@ body {
   .choice,
   .choice__arrow { transition: none; }
 }
+
+/* ---------- D3：流式输出区 ---------- */
+
+.stream {
+  margin-top: 2.6rem;
+  padding-top: 1.4rem;
+  border-top: 1px dashed var(--rule);
+}
+
+.stream__label {
+  margin: 0 0 1rem;
+  font-family: var(--sans);
+  font-size: .78rem;
+  letter-spacing: .12em;
+  color: var(--muted);
+}
+
+.stream__body {
+  margin-top: 0;
+}
+
+.choice--busy {
+  opacity: .45;
+  pointer-events: none;
+}

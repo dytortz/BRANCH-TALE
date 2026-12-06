@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     cache_backend: str = "memory"
     orch_impl: str = "pipeline"
 
+    # D3：假流每字间隔，测试里置 0
+    stream_delay_ms: int = 30
+
     llm_api_key: str = ""
     llm_base_url: str = "https://api.deepseek.com"
     llm_model: str = "deepseek-chat"

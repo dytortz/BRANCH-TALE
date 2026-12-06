@@ -1,0 +1,122 @@
+/* D3：接管选择卡，读 SSE，逐字渲染。 */
+(() => {
+  let busy = false;
+
+  function ensureHost() {
+    let host = document.getElementById("stream-host");
+    if (!host) {
+      host = document.createElement("section");
+      host.id = "stream-host";
+      host.className = "stream";
+      host.setAttribute("aria-live", "polite");
+      const choices = document.querySelector(".choices");
+      choices.parentNode.insertBefore(host, choices.nextSibling);
+    }
+    return host;
+  }
+
+  function setBusy(state) {
+    busy = state;
+    document.querySelectorAll("a.choice").forEach((el) => {
+      el.classList.toggle("choice--busy", state);
+      if (state) el.setAttribute("aria-disabled", "true");
+      else el.removeAttribute("aria-disabled");
+    });
+  }
+
+  function parseFrame(frame) {
+    let event = "message";
+    let data = "";
+    for (const line of frame.split("\n")) {
+      if (line.startsWith("event:")) event = line.slice(6).trim();
+      else if (line.startsWith("data:")) data += line.slice(5).trim();
+    }
+    if (!data) return null;
+    try {
+      return { event, data: JSON.parse(data) };
+    } catch {
+      return null;
+    }
+  }
+
+  async function run(choiceId) {
+    if (busy) return;
+    setBusy(true);
+
+    const host = ensureHost();
+    host.hidden = false;
+
+    const label = document.createElement("p");
+    label.className = "stream__label";
+    label.textContent = "正在校验并生成…";
+
+    const body = document.createElement("div");
+    body.className = "prose stream__body";
+
+    host.replaceChildren(label, body);
+
+    try {
+      const resp = await fetch(`/api/choose/${choiceId}`, {
+        headers: { Accept: "text/event-stream" },
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder("utf-8");
+      let buffer = "";
+      let done = null;
+
+      while (true) {
+        const { value, done: eof } = await reader.read();
+        if (eof) break;
+
+        buffer += decoder.decode(value, { stream: true });
+
+        let idx;
+        while ((idx = buffer.indexOf("\n\n")) >= 0) {
+          const frame = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 2);
+
+          const ev = parseFrame(frame);
+          if (!ev) continue;
+
+          if (ev.event === "meta") {
+            label.textContent = "正在生成…";
+          } else if (ev.event === "token") {
+            body.textContent += ev.data.t;
+            window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+          } else if (ev.event === "state_update") {
+            label.textContent = "状态已更新";
+          } else if (ev.event === "done") {
+            done = ev.data;
+          } else if (ev.event === "error") {
+            throw new Error(ev.data.message || "stream error");
+          }
+        }
+      }
+
+      if (done && done.next_node_id) {
+        label.textContent = "生成完成，正在打开…";
+        setTimeout(() => {
+          window.location.href = `/read/${done.next_node_id}`;
+        }, 600);
+      } else {
+        label.textContent = "这一章还没写（D4 会在这里生成）";
+        setBusy(false);
+      }
+    } catch (err) {
+      label.textContent = "出错了，再点一次重试";
+      body.textContent = "";
+      setBusy(false);
+    }
+  }
+
+  document.querySelectorAll("a.choice").forEach((el) => {
+    el.addEventListener("click", (e) => {
+      const id = el.dataset.choiceId;
+      if (!id) return;
+      e.preventDefault();
+      run(id);
+    });
+  });
+})();
