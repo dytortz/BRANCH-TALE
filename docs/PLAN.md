@@ -13,11 +13,14 @@
 | D0 文档与规划 | ✅ |
 | D1 数据层（8 表 + WAL + `/healthz` + 测试 + 推送） | ✅ |
 | D2 种子数据 + 阅读器静态页 + 依赖侦察 | ✅ |
-| D3–D20 | 待做 |
+| D3 假 SSE 闭环 + 事件契约 + reader.js | ✅ |
+| D4–D20 | 待做 |
 
 D1 交付证据：`storyweave.db` 8 张表、`journal_mode=wal`、`pytest 1 passed`、提交 `8790d07` 已推送至 `dytortz/BRANCH-TALE`。
 
 D2 交付证据：seed 3/7/10、`/read/graytower-n1` 200、`pytest 12 passed`、侦察结论见 `ENVIRONMENT.md` §6、提交 `5860e07` 已推送。
+
+D3 交付证据：`/api/choose/{id}` 返回 `text/event-stream`（meta→token*→state_update→done）、`reader.js` 逐字渲染并在 done 后跳转、`pytest 15 passed`、提交 `64f60d3` 已推送。
 
 ---
 

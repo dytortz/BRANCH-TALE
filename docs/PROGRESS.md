@@ -40,3 +40,10 @@
 - 明天第一件事：D3 —— 假 SSE 闭环 + 事件契约 + reader.js
 - 有没有偏离计划：否
 - 新增的坑：① 跨表写入要按依赖分阶段 session.flush()；② PowerShell 5.1 的 @'...'@ | python - 会把中文压成 ?；③ Chroma 集合名必须 3~512 字符；④ PyCharm「New → File」建不出文件夹，static 必须用 Directory
+
+### D3 · 2026-12-06
+- 做了什么：`/api/choose/{choice_id}` 假 SSE 闭环（meta → token* → state_update → done，带 `Cache-Control: no-cache` / `X-Accel-Buffering: no`；生成器不碰 session，帧数据一律 `json.dumps` 单行）；`static/reader.js` 接管选择卡、逐字渲染、done 后跳转；`tests/test_sse.py` 三例（契约 / 断头 / 404），pytest 15 passed
+- 卡在哪：无（测试一次过；收尾前发现 base.html 粘贴错位，见「新增的坑」②）
+- 明天第一件事：D4 —— `_stream_text` 换真 LLM（先全文再回放）+ Memory 缓存，命中时 `meta.cached = true`，事件契约一个字段不改
+- 有没有偏离计划：否
+- 新增的坑：① 测试必须 monkeypatch `stream_delay_ms=0`，否则每字睡 30ms；② 把 footer 和 script 一起贴到 `</head>` 后面，HTML 仍能渲染但页面顶部多一份页脚，pytest 查不出来 —— 改模板后必须亲眼看页面；③ CSS 文件末尾没有换行时，git diff 会把追加的样式块显示成「插在 @media 里」，容易看错，追加前先确认文件末尾有换行
