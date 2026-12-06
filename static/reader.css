@@ -289,3 +289,81 @@ body {
   opacity: .45;
   pointer-events: none;
 }
+/* ---------- D5：状态侧栏 ---------- */
+
+.reader-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 15rem;
+  gap: 3.2rem;
+  align-items: start;
+}
+
+.state {
+  position: sticky;
+  top: 2rem;
+  padding: 1.1rem 1.2rem;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: var(--paper-raised);
+  box-shadow: var(--shadow);
+}
+
+.state__label {
+  margin: 0 0 .9rem;
+  font-family: var(--sans);
+  font-size: .74rem;
+  font-weight: 500;
+  letter-spacing: .16em;
+  color: var(--muted);
+}
+
+.state__chars { margin: 0; }
+
+.state__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .7rem;
+  margin: 0 0 .55rem;
+}
+
+.state__row dt {
+  font-family: var(--sans);
+  font-size: .78rem;
+  color: var(--muted);
+}
+
+.state__row dd {
+  margin: 0;
+  font-size: .95rem;
+  text-align: right;
+}
+
+.state__field {
+  margin-right: .45em;
+  font-family: var(--sans);
+  font-size: .7rem;
+  color: var(--muted);
+}
+
+.state__branch {
+  margin: 1rem 0 0;
+  padding-top: .7rem;
+  border-top: 1px dashed var(--rule);
+  font-family: var(--sans);
+  font-size: .68rem;
+  letter-spacing: .08em;
+  color: var(--muted);
+}
+
+.state__note {
+  margin: .5rem 0 0;
+  font-family: var(--sans);
+  font-size: .72rem;
+  color: var(--accent);
+}
+
+@media (max-width: 900px) {
+  .reader-grid { grid-template-columns: 1fr; gap: 2rem; }
+  .state { position: static; }
+}

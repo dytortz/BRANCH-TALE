@@ -146,3 +146,49 @@ def test_llm_failure_degrades_and_is_not_cached(client, monkeypatch):
         assert "".join(d["t"] for e, d in events if e == "token") == generator.PENDING_TEXT
 
     assert len(calls) == 2  # 降级结果不进缓存
+
+def test_published_choice_writes_snapshot(client):
+    with client.stream("GET", "/api/choose/graytower-c1") as resp:
+        resp.read()
+
+    events = _events(resp)
+    state = next(d for e, d in events if e == "state_update")
+    assert state["characters"]["守塔人"]["memory"] == "松动"
+    assert state["deltas"] == [
+        {"character": "守塔人", "field": "memory", "from": "残缺", "to": "松动"}
+    ]
+
+    done = events[-1][1]
+    assert done["next_node_id"] == "graytower-n2"
+    assert done["snapshot_id"]
+
+
+def test_second_choice_chains_on_same_branch(client):
+    with client.stream("GET", "/api/choose/graytower-c1") as resp:
+        resp.read()
+    first_snapshot = _events(resp)[-1][1]["snapshot_id"]
+
+    with client.stream("GET", "/api/choose/graytower-c5") as resp:
+        resp.read()
+    events = _events(resp)
+
+    state = next(d for e, d in events if e == "state_update")
+    assert state["characters"]["守塔人"]["memory"] == "清晰"  # 接着上一分支的 松动 走
+    assert state["deltas"][0]["from"] == "松动"
+
+    done = events[-1][1]
+    assert done["snapshot_id"] and done["snapshot_id"] != first_snapshot
+
+
+def test_generated_choice_writes_no_snapshot(client):
+    with client.stream("GET", "/api/choose/graytower-c3") as resp:
+        resp.read()
+
+    events = _events(resp)
+    state = next(d for e, d in events if e == "state_update")
+    assert state["deltas"] == []
+    assert state["characters"]["守塔人"]["memory"] == "残缺"
+
+    done = events[-1][1]
+    assert done["snapshot_id"] is None
+    assert done["next_node_id"] is None

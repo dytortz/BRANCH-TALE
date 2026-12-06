@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from sqlmodel import Session, select
 
-from app.models import Choice, Node, Story
+from app.models import BranchSnapshot, Choice, Node, Story
 
 
 @dataclass(frozen=True)
@@ -32,6 +32,8 @@ class ReaderView:
     paragraphs: list[str]
     choices: list[ChoiceView]
     char_count: int
+    characters: dict
+    branch_short: str
 
 
 def get_entry_node_id(session: Session) -> str | None:
@@ -46,7 +48,9 @@ def get_entry_node_id(session: Session) -> str | None:
     return node.id if node else None
 
 
-def get_reader_view(session: Session, node_id: str) -> ReaderView | None:
+def get_reader_view(
+    session: Session, node_id: str, snapshot: BranchSnapshot
+) -> ReaderView | None:
     node = session.get(Node, node_id)
     if node is None:
         return None
@@ -73,4 +77,6 @@ def get_reader_view(session: Session, node_id: str) -> ReaderView | None:
             for c in choices
         ],
         char_count=char_count,
+        characters=snapshot.character_state_json or {},
+        branch_short=snapshot.branch_id[:8],
     )

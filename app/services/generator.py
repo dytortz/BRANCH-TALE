@@ -1,13 +1,12 @@
-"""D4：把上下文变成「回放包」。LLM 未配置或调用失败时降级为占位文本。
+"""D5：把上下文变成「回放包」。
 
-回放包结构（D-006：缓存整个包，不是纯文本）：
+D5 起回放包只装「内容与路由结果」，不再装角色状态：
+状态随分支走，缓存的是生成结果，两者放一起会跨分支串味。
 {
   "text": str,
   "next_node_id": str | None,
   "degraded": bool,
   "reason": str | None,
-  "characters": dict,
-  "deltas": list[dict],
 }
 """
 from __future__ import annotations
@@ -37,8 +36,6 @@ def make_packet(
         "next_node_id": next_node_id,
         "degraded": degraded,
         "reason": reason,
-        "characters": {"守塔人": {"memory": "松动"}},
-        "deltas": [{"field": "memory", "from": "残缺", "to": "松动"}],
     }
 
 

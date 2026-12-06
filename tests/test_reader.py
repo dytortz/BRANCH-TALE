@@ -63,3 +63,19 @@ def test_static_css_is_served(client):
     resp = client.get("/static/reader.css")
     assert resp.status_code == 200
     assert "text/css" in resp.headers["content-type"]
+
+def test_reader_renders_state_sidebar(client):
+    resp = client.get("/read/graytower-n1")
+    assert resp.status_code == 200
+    assert "故事状态" in resp.text
+    assert "残缺" in resp.text
+    assert "sw_branch=" in resp.headers.get("set-cookie", "")
+
+
+def test_reader_keeps_existing_branch_cookie(client):
+    first = client.get("/read/graytower-n1")
+    assert "sw_branch=" in first.headers.get("set-cookie", "")
+
+    second = client.get("/read/graytower-c2".replace("c2", "n2"))
+    assert second.status_code == 200
+    assert "set-cookie" not in second.headers  # 已有分支，不再下发

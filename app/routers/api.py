@@ -1,22 +1,22 @@
-"""D4 真生成 + Memory 缓存。事件契约不变。
+"""D5：快照 + 真实状态。
 
-- 已发布的后继节点：回放预写正文，不生成、不缓存
-- 断头选择：命中缓存 → meta.cached=true + 秒回放；未命中 → 先发 meta，再 await LLM
-- 未配置 key / 调用失败：发 degraded 事件 + 占位文本，且不写缓存
+- 已发布的后继：写快照（根/步进），state_update 用快照里的角色状态，done 带 snapshot_id
+- 生成分支：不写快照（D7 才把生成内容落库），state_update 只回当前分支状态、deltas 为空
+- 缓存只存「文本 + 路由结果」，角色状态每次按分支算，避免跨分支串味
 """
 from __future__ import annotations
 
 import asyncio
 import json
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from sqlmodel import Session
 
 from app.config import settings
 from app.db import get_session
 from app.models import Choice, Node, Story
-from app.services import cache, generator
+from app.services import cache, generator, snapshot
 
 router = APIRouter(prefix="/api", tags=["api"])
 
@@ -36,40 +36,61 @@ def _meta(choice_id: str, node_id: str, packet: dict, *, cached: bool) -> str:
     })
 
 
-async def _replay(packet: dict, *, delay: bool):
-    """把回放包摊成 token 流。命中缓存时 delay=False，秒发。"""
+async def _replay(
+    packet: dict,
+    *,
+    characters: dict,
+    deltas: list[dict],
+    snapshot_id: str | None,
+    delay: bool,
+):
     for ch in packet["text"]:
         yield sse("token", {"t": ch})
         if delay and settings.stream_delay_ms > 0:
             await asyncio.sleep(settings.stream_delay_ms / 1000)
     yield sse("state_update", {
-        "characters": packet["characters"],
-        "deltas": packet["deltas"],
+        "characters": characters,
+        "deltas": deltas,
     })
     yield sse("done", {
         "next_node_id": packet["next_node_id"],
-        "snapshot_id": None,
+        "snapshot_id": snapshot_id,
     })
 
 
 @router.get("/choose/{choice_id}")
-async def choose(choice_id: str, session: Session = Depends(get_session)):
+async def choose(
+    choice_id: str,
+    request: Request,
+    session: Session = Depends(get_session),
+):
     choice = session.get(Choice, choice_id)
     if choice is None:
         raise HTTPException(status_code=404, detail="choice not found")
 
     node = session.get(Node, choice.node_id)
-    story = session.get(Story, node.story_id) if node is not None else None
+    if node is None:
+        raise HTTPException(status_code=404, detail="node not found")
 
-    choice_node_id = choice.node_id
+    story = session.get(Story, node.story_id)
     premise = story.premise if story else ""
-    node_title = node.title if node else ""
-    node_tail = (node.prewritten_content or "")[-600:] if node else ""
+    node_title = node.title
+    node_tail = (node.prewritten_content or "")[-600:]
     choice_text = choice.text
 
-    key = cache.cache_key(story.id if story else "", choice_node_id, choice_id)
+    # 分支：有 cookie 用 cookie，没有就地为当前节点开一条
+    ensured = snapshot.ensure_branch(session, node.id, request.cookies.get(snapshot.COOKIE_NAME))
+    if ensured is None:
+        raise HTTPException(status_code=404, detail="branch unavailable")
+    branch_id, branch_snap = ensured
 
-    # 有已发布的后继：直接回放预写正文（不生成、不缓存）
+    characters = branch_snap.character_state_json or {}
+    deltas: list[dict] = []
+    snapshot_id: str | None = None
+
+    key = cache.cache_key(story.id if story else "", node.id, choice_id)
+
+    # 有已发布的后继：当场追加一步快照（请求上下文里写库，秒级）
     published = None
     if choice.next_node_id:
         nxt = session.get(Node, choice.next_node_id)
@@ -77,24 +98,44 @@ async def choose(choice_id: str, session: Session = Depends(get_session)):
             published = generator.make_packet(
                 nxt.prewritten_content, next_node_id=nxt.id
             )
+            step, deltas = snapshot.record_step(
+                session,
+                parent=branch_snap,
+                story_id=node.story_id,
+                choice_id=choice.id,
+                target_node_id=nxt.id,
+            )
+            characters = step.character_state_json
+            snapshot_id = step.id
 
     async def gen():
         if published is not None:
-            yield _meta(choice_id, choice_node_id, published, cached=False)
-            async for frame in _replay(published, delay=True):
+            yield _meta(choice_id, node.id, published, cached=False)
+            async for frame in _replay(
+                published,
+                characters=characters,
+                deltas=deltas,
+                snapshot_id=snapshot_id,
+                delay=True,
+            ):
                 yield frame
             return
 
         hit = cache.get(key)
         if hit is not None:
-            yield _meta(choice_id, choice_node_id, hit, cached=True)
-            async for frame in _replay(hit, delay=False):
+            yield _meta(choice_id, node.id, hit, cached=True)
+            async for frame in _replay(
+                hit,
+                characters=characters,
+                deltas=[],
+                snapshot_id=None,
+                delay=False,
+            ):
                 yield frame
             return
 
-        # 未命中：先把 meta 发出去，前端立刻有骨架，再等模型
         skeleton = generator.make_packet(generator.PENDING_TEXT)
-        yield _meta(choice_id, choice_node_id, skeleton, cached=False)
+        yield _meta(choice_id, node.id, skeleton, cached=False)
 
         packet = await generator.produce_packet(
             premise=premise,
@@ -107,10 +148,16 @@ async def choose(choice_id: str, session: Session = Depends(get_session)):
         else:
             cache.set(key, packet)
 
-        async for frame in _replay(packet, delay=True):
+        async for frame in _replay(
+            packet,
+            characters=characters,
+            deltas=[],
+            snapshot_id=None,
+            delay=True,
+        ):
             yield frame
 
-    return StreamingResponse(
+    response = StreamingResponse(
         gen(),
         media_type="text/event-stream; charset=utf-8",
         headers={
@@ -118,3 +165,12 @@ async def choose(choice_id: str, session: Session = Depends(get_session)):
             "X-Accel-Buffering": "no",
         },
     )
+    if request.cookies.get(snapshot.COOKIE_NAME) != branch_id:
+        response.set_cookie(
+            snapshot.COOKIE_NAME,
+            branch_id,
+            max_age=snapshot.COOKIE_MAX_AGE,
+            httponly=True,
+            samesite="lax",
+        )
+    return response

@@ -1,4 +1,4 @@
-/* D3：接管选择卡，读 SSE，逐字渲染。 */
+/* D3：接管选择卡，读 SSE，逐字渲染。D5：同步侧栏状态。 */
 (() => {
   let busy = false;
 
@@ -39,9 +39,34 @@
     }
   }
 
+  function setStateNote(text) {
+    const note = document.querySelector("[data-state-note]");
+    if (note) note.textContent = text || "";
+  }
+
+  function applyState(characters, deltas) {
+    if (characters) {
+      for (const [name, attrs] of Object.entries(characters)) {
+        for (const [field, value] of Object.entries(attrs || {})) {
+          const el = document.querySelector(
+            `[data-char="${name}"][data-field="${field}"]`
+          );
+          if (el) el.textContent = value;
+        }
+      }
+    }
+    if (deltas && deltas.length) {
+      const parts = deltas.map(
+        (d) => `${d.character || "状态"}·${d.field}：${d.from} → ${d.to}`
+      );
+      setStateNote(parts.join("；"));
+    }
+  }
+
   async function run(choiceId) {
     if (busy) return;
     setBusy(true);
+    setStateNote("");
 
     const host = ensureHost();
     host.hidden = false;
@@ -90,6 +115,7 @@
             body.textContent += ev.data.t;
             window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
           } else if (ev.event === "state_update") {
+            applyState(ev.data.characters, ev.data.deltas);
             label.textContent = "状态已更新";
           } else if (ev.event === "degraded") {
             degraded = true;
@@ -111,6 +137,9 @@
         label.textContent = degraded
           ? "降级结束：未配置密钥或调用失败，内容未保存"
           : "生成结束（内容未保存，D5 会写入快照）";
+        if (!done || !done.snapshot_id) {
+          setStateNote("此分支尚未保存（D7 会把生成内容落库）");
+        }
         setBusy(false);
       }
     } catch (err) {
