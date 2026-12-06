@@ -82,3 +82,10 @@
 - 明天第一件事：D9 —— Chroma 接入 + RAG 检索（侦察已完成，风险已降为中）
 - 有没有偏离计划：否
 - 新增的坑：① 口令为空时「本机」判定依赖 `request.client.host`，TestClient 默认 host 是 `testclient`，测试必须显式传 `client=("127.0.0.1", 50000)`；② 状态机校验必须在服务层，模板只负责「可选项」展示；③ 读者端过滤要做两处（节点 404 + 选择目标降级），只做一处会暴露草稿存在性；④ 手验时若 8000 端口被占，先确认跑的是新代码再验
+
+### D9 · 2026-12-06
+- 做了什么：Chroma 接入 + RAG 检索：中文 bigram 哈希向量（256 维，`embedding_function=None` + 预计算）放 `services/embedding.py`；`services/rag.py` 提供 `ensure_index`（幂等）/`retrieve`（纯读、不碰 session）/`--rebuild` CLI；生成分支检索 top_k=5 世界事实拼进 prompt，检索失败按无检索继续；pytest 69 passed；实测索引 10 条、查询「塔火 真名 熄灭」top1=f5（规则），同时召回 f7（时间线）——D13 的对抗靶子天然在上下文里
+- 卡在哪：无（或按实际填）
+- 明天第一件事：D10 —— Plot + Character + Conflict + Gate，接上作者端「AI 起草」
+- 有没有偏离计划：否
+- 新增的坑：① Chroma 集合名必须 3~512 字符且首尾为字母数字；② 默认 EF 是英文模型，中文检索质量差，D11 用评测集决定是否换 embedding；③ Chroma 需要可写 `<CHROMA_DIR>`，只读环境报 `attempt to write a readonly database`；④ 检索 query 用「标题 + 选择 + 正文末尾」，别塞整篇正文

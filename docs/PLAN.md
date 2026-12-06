@@ -19,7 +19,8 @@
 | D6 回退 + 分支时间线（闸门 1） | ✅ |
 | D7 入口页 + 作者端 CRUD + 发布 | ✅ |
 | D8 审核状态机 + 多作品 + 口令 + 读者过滤 | ✅ |
-| D9–D20 | 待做 |
+| D9 Chroma 接入 + RAG 检索 | ✅ |
+| D10–D20 | 待做 |
 
 D1 交付证据：`storyweave.db` 8 张表、`journal_mode=wal`、`pytest 1 passed`、提交 `8790d07` 已推送至 `dytortz/BRANCH-TALE`。
 
@@ -36,6 +37,8 @@ D6 交付证据：回退派生新分支（旧分支保留、`parent` 指向目�
 D7 交付证据：入口页双卡（读者列已发布作品 / 作者进工作台）、作者端节点与选择 CRUD、发布开关、表单零新依赖（`parse_qs`）、`pytest 48 passed`、提交 `8f935b2` 已推送。
 
 D8 交付证据：作者口令（HMAC token，未设置时仅本机）、审核状态机（draft→needs_review→published，直发 400）、多作品新建/编辑、读者端 published 过滤（草稿 404 + 选择降级）、`pytest 61 passed`、提交 `e67eb12` 已推送。
+
+D9 交付证据：中文 bigram 向量 + Chroma 预计算索引（10 条事实）、`retrieve` 接入生成 prompt（top1 命中 f5、并召回 f7）、`--rebuild` CLI、`pytest 69 passed`、提交 `0a8ced9` 已推送。
 
 ---
 
