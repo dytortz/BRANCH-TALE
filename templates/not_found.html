@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+
+{% block title %}没有这一章 · StoryWeave{% endblock %}
+
+{% block content %}
+<section class="notice">
+  <p class="notice__kicker">404</p>
+  <h1 class="notice__title">没有这一章</h1>
+  <p class="notice__body">节点 <code>{{ node_id }}</code> 不存在。可能是种子数据还没写入。</p>
+  <p><a class="link" href="/">回到入口</a></p>
+</section>
+{% endblock %}l>

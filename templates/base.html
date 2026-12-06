@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}StoryWeave{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='reader.css') }}?v=1">
+</head>
+<body>
+  <header class="masthead">
+    <a class="wordmark" href="/">StoryWeave</a>
+    <span class="masthead__tag">互动叙事 · 作者审核</span>
+  </header>
+
+  <main class="page">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="colophon">
+    <span>《灰塔》· 演示种子</span>
+    <span>StoryWeave · D2</span>
+  </footer>
+</body>
+</html>

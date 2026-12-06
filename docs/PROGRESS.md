@@ -33,3 +33,10 @@
 - 明天第一件事：D2 —— 种子数据 + 阅读器静态排版
 - 有没有偏离计划：否
 - 新增的坑：utcnow() 必须返回带时区的时间，不能 .replace(tzinfo=None)
+
+### D2 · 2026-12-06
+- 做了什么：种子数据（3 节点 / 7 选择 / 10 facts / 1 处故意矛盾）；阅读器静态页（正文 + 选择卡，衬线排版 + 断头分支样式）；依赖侦察（chromadb 1.5.9 / langgraph 1.2.25 安装与 smoke test，结论写入 ENVIRONMENT.md）
+- 卡在哪：种子插入撞 FOREIGN KEY（ORM flush 不按外键排序）；static 误建成文件；templating.py / routers/reader.py 建了空壳导致 ImportError / AttributeError
+- 明天第一件事：D3 —— 假 SSE 闭环 + 事件契约 + reader.js
+- 有没有偏离计划：否
+- 新增的坑：① 跨表写入要按依赖分阶段 session.flush()；② PowerShell 5.1 的 @'...'@ | python - 会把中文压成 ?；③ Chroma 集合名必须 3~512 字符；④ PyCharm「New → File」建不出文件夹，static 必须用 Directory

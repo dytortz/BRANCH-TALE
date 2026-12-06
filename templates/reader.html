@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+
+{% block title %}{{ view.title }} · {{ view.story_title }}{% endblock %}
+
+{% block content %}
+<article class="chapter">
+  <p class="chapter__kicker">{{ view.story_title }} · 第 {{ view.chapter }} 章</p>
+  <h1 class="chapter__title">{{ view.title }}</h1>
+  <p class="chapter__meta">{{ view.char_count }} 字</p>
+
+  <div class="prose">
+    {% for paragraph in view.paragraphs %}
+    <p>{{ paragraph }}</p>
+    {% endfor %}
+  </div>
+
+  {% if view.choices %}
+  <section class="choices" aria-label="选择">
+    <h2 class="choices__label">这一刻，你要做什么</h2>
+
+    {% for choice in view.choices %}
+      {% if choice.next_node_id %}
+      <a class="choice" href="/read/{{ choice.next_node_id }}"
+         data-choice-id="{{ choice.id }}" data-node-id="{{ view.node_id }}">
+        <span class="choice__index">{{ loop.index }}</span>
+        <span class="choice__text">{{ choice.text }}</span>
+        <span class="choice__arrow" aria-hidden="true">→</span>
+      </a>
+      {% else %}
+      <a class="choice choice--pending" href="#"
+         data-choice-id="{{ choice.id }}" data-node-id="{{ view.node_id }}"
+         data-pending="1" aria-disabled="true">
+        <span class="choice__index">{{ loop.index }}</span>
+        <span class="choice__text">{{ choice.text }}</span>
+        <span class="choice__note">作者还没写这一章</span>
+      </a>
+      {% endif %}
+    {% endfor %}
+  </section>
+  {% else %}
+  <p class="ending">故事在这里停住了。</p>
+  {% endif %}
+</article>
+{% endblock %}

@@ -1,109 +1,148 @@
 # StoryWeave · 20 天执行计划
 
-> **预算**：20 天 × 6h = 120h，按 **100h 有效建设 + 20h 缓冲** 排。
-> **每日节奏**：5h 建设 + 1h 验收/缓冲。最后一小时不许省。
-> **交付物**：一个「纵向完整」的互动叙事 Agent 平台 + 不看代码讲 15 分钟。
+> **版本**：v2（D1 完成后修订）
+> **修订日期**：2026-12-04
+> **预算**：20 天 × 6h = 120h，按 100h 有效建设 + 20h 缓冲排
 
 ---
 
-## 0. 每天开工前先读这段
+## 0. 当前进度
 
-- 这个项目的交付物不是功能，是**解释能力**。
-- 每加一个功能，面试官就多一个能问死你的点。
-- 到点就砍，不讨价还价。闸门只有两个选项：**继续**或**砍**。
+| 阶段 | 状态 |
+|---|---|
+| D0 文档与规划 | ✅ |
+| D1 数据层（8 表 + WAL + `/healthz` + 测试 + 推送） | ✅ |
+| D2 种子数据 + 阅读器静态页 + 依赖侦察 | ✅ |
+| D3–D20 | 待做 |
+
+D1 交付证据：`storyweave.db` 8 张表、`journal_mode=wal`、`pytest 1 passed`、提交 `8790d07` 已推送至 `dytortz/BRANCH-TALE`。
+
+D2 交付证据：seed 3/7/10、`/read/graytower-n1` 200、`pytest 12 passed`、侦察结论见 `ENVIRONMENT.md` §6。
 
 ---
 
-## 1. 功能边界（冻结版）
+## 1. D1 复盘
 
-### 做
-
-| 功能 | 增量工时 | 理由 |
+| 项 | 计划 | 实际 |
 |---|---|---|
-| 多作品 + 作品切换 | 4h | 成本极低，产品感翻倍 |
-| 作者/读者模式切换（代替登录） | 1h | 零成本拿到「双角色」叙事 |
-| 节点表单编辑 + draft/published/needs_review 状态机 | 8h | 「产品」与「demo」的分界线 |
-| 读者「继续阅读」进度 | 3h | 读者端不只是演示页 |
-| 三个 Agent（Plot/Character 真 LLM，World 规则+LLM） | 12h | 技术纵深 |
-| Agent 对抗校验（CharacterAgent 审 PlotAgent 候选） | 6h | 「交叉审查」而非单向 gate |
-| Chroma + RAG + 评测集 | 12h | 第一个可量化的 RAG 指标 |
-| 指标 / 结构化日志 / trace_id | 5h | 工程成熟度 |
-| 压测 + 缓存对比实验 | 8h | 简历上的数字全靠这 |
-| 图谱（只读）+ 内联编辑（不拖拽） | 12h | 80% 观感，30% 成本 |
-| 部署脚本 + README + 架构图 | 5h | **标签的主要来源** |
-| 测试 25+（含并发与故障注入） | 6h | 扛追问的底气 |
+| 耗时 | 6h | 约 5.5h |
+| 其中环境 | 0（假设已就绪） | 约 3h |
+| 纯编码 | 3h | 约 2h |
+| 意外坑 | 0 | 3 个 |
 
-### 不做（以及为什么）
+**三个坑**：
+1. `sqlmodel/main.py` 安装成 0 字节 → `ImportError` 看着像代码问题，实为文件损坏；`--no-cache-dir` 重装修复。
+2. `config.py` 漏写 `=` → `SyntaxError`。
+3. `sqlmodel 0.0.50` 拒绝 naive datetime → `utcnow()` 必须返回 aware UTC。
 
-| 不做 | 工时 | 理由 |
-|---|---|---|
-| 用户系统 / 登录 / 多租户 | 25h | 成本跳变，且越权、session、隔离全是追问重灾区 |
-| 拖拽式图谱编辑器 | 40h | 纯工时黑洞，技术纵深为零 |
-| 书签 / 分享 / 评论 / 移动端 | — | 与叙事无关 |
-| 自动发布（无审核） | — | 合规红线，且违背项目定位 |
+**结论**：编码速度达标，风险在「环境不按预期」。该规律会在 D9（Chroma）与 D12（LangGraph）重演。
 
 ---
 
-## 2. 三个闸门
+## 2. 四条修订原则
 
-| 闸门 | 检查 | 不通过就砍 |
-|---|---|---|
-| **D6** | 读者闭环（点击→出字→状态变→能回退）是否全绿 | 砍 D13 对抗校验 + D16 编辑器，只保核心 |
-| **D12** | 一次请求能否产出 3 条 AgentRun + 完整 trace | 砍 WorldAgent 的 LLM 层，退回纯规则 |
-| **D16** | 是否已开始写测试 | 冻结所有功能，D17–D18 全给测试与边界 |
+1. **环境风险前置**：不再「用到那天才装」。D2 收尾一次性做依赖侦察。
+2. **新库先跑 smoke test，再写业务**：装不上当天处理，别等业务写一半。
+3. **重排依赖顺序**：RAG 提前到 Agent 之前（Agent 要用它），Chroma 的安装风险随之前移。
+4. **每天收尾变硬性动作**：`git push` + `PROGRESS.md` 5 行。
 
 ---
 
-## 3. 20 天表
+## 3. 环境事实（详见 `docs/ENVIRONMENT.md`）
 
-| 天 | 任务 | 主要文件 | 验收（可执行） |
+- Python **3.12.0**（不是 3.11）
+- 项目根 `D:\project-zgz\LLM\Branchtale`，venv 在项目内且**不可搬迁**
+- `sqlmodel 0.0.50` / `pydantic 2.14.4` / `sqlalchemy 2.1.9` / `fastapi 0.165.1`
+- datetime **必须 aware UTC**
+- pip 必须带 `--disable-pip-version-check --timeout 20 -i 清华镜像`
+
+---
+
+## 4. 剩余 19 天（D2–D20）
+
+| 天 | 任务 | 风险 | 卡住就砍 |
 |---|---|---|---|
-| D1 | 项目骨架、8 张表、WAL、`/healthz` | `app/models.py` `app/db.py` `app/config.py` | `sqlite3 storyweave.db ".tables"` 出 8 张表；`curl /healthz` 200 |
-| D2 | 种子数据、阅读器静态排版 | `scripts/seed.py` `seeds/*.json` `templates/reader/` | node=3 / choice=7 / worldfact=10；页面「像书」 |
-| D3 | 假 SSE 闭环 | `routers/sse.py` `static/js/reader.js` | 点选择逐字出字；`done` 后连接关闭 |
-| D4 | 真 LLM + 内存缓存 | `services/llm.py` `services/cache.py` | 同一 choice 二次点击命中缓存（日志可见） |
-| D5 | 状态侧栏 + 快照写入 | `services/snapshot.py` `templates/components/` | 状态变化高亮；快照 JSON 往返测试绿 |
-| D6 | 回退 + 分支时间线 | `routers/reader.py` | 回退后状态完全还原；旧快照未被修改 |
-| D7 | 作者端列表 + 表单编辑 | `routers/author.py` `templates/author/` | 改正文落库；暗色控制台可读 |
-| D8 | 审核状态机 + 多作品 | `services/review.py` | draft→published 后读者端可见；能新建作品并跑通 |
-| D9 | PlotAgent | `agents/base.py` `agents/plot.py` | 生成 2–3 个 draft 候选；AgentRun 有 latency/token |
-| D10 | CharacterAgent + Conflict + Gate | `agents/character.py` `services/gate.py` | 故意种下的「灰眼睛 vs 琥珀色」被拦成 high，带 evidence |
-| D11 | Chroma + RAG + 评测集 | `services/rag.py` `scripts/eval_retrieval.py` | 20 条 query 跑出命中率数字；空结果不阻断主流程 |
-| D12 | 编排层 + 埋点 | `orchestrator/` | 一次请求 3 条 AgentRun；trace_id 贯穿日志 |
-| D13 | WorldAgent + 对抗校验 | `agents/world.py` | 演示「Plot 生成 → Character 反审 → Gate 拦截」 |
-| D14 | 缓存三坑 + 降级 | `services/cache.py` | 改错 API key 仍出字 + 提示；并发同 key 只打一次 LLM |
-| D15 | 指标 + 压测 + 对比实验 | `services/metrics.py` `scripts/bench.py` | 三张卡有真数；跑出「有/无缓存」的 P95 对比 |
-| D16 | 图谱 + 内联编辑 | `static/js/graph.js` | 点节点改内容，图与库同步；节点按状态上色 |
-| D17 | 边界态 | 全站 | 0 分支 / 断线 / 超长文本 / 空作品，每个都有界面表现 |
-| D18 | 测试补齐 + **缓冲日** | `tests/` | `pytest -q` 全绿，25+ 用例，不联网 |
-| D19 | 部署 + 文档 | `Dockerfile` `README.md` `docs/` | 新机器一条命令起来；README 有架构图与截图 |
-| D20 | 演示 + 复盘 | — | 不看代码讲 15 分钟；录屏 2 分钟一遍过 |
+| D2 | 种子数据（3 节点 / 7 选择 / 10 facts / 1 处故意矛盾）；阅读器静态页；**依赖侦察 30min** | 低 | 阅读器只做正文 + 选择卡，侧栏 D5 补 |
+| D3 | 假 SSE 闭环、事件契约、`reader.js` | 中（EventSource 行为） | 先用 `fetch` 读完整流，再切 EventSource |
+| D4 | 真 LLM 调用 + Memory 缓存 | 中（API key / 网络） | 缓存先用假数据打通 |
+| D5 | 状态侧栏 + 快照写入 | 低 | 状态先只做增改，不做高亮动画 |
+| D6 | 回退 + 分支时间线（**闸门 1**） | 中 | 回退只做「跳回上一节点」，不做任意历史 |
+| D7 | 作者端列表 + 表单编辑 | 低 | 只读列表也算过 |
+| D8 | 审核状态机 + 多作品 | 低 | 砍多作品，保留状态机 |
+| D9 | **Chroma 安装 + RAG 检索** | **高**（onnx / 体积） | Chroma 装不上 → SQLite 关键词检索兜底，接口不变 |
+| D10 | Plot + Character + Conflict + Gate | 中 | 只做 Character，Plot 延到 D13 |
+| D11 | RAG 评测集 + 注入模板调优 | 低 | 评测集缩到 10 条 |
+| D12 | 编排层 + 埋点（**闸门 2**） | **高**（LangGraph 并行 reducer） | 只保留 pipeline 版，LangGraph 后补 |
+| D13 | WorldAgent（规则优先）+ 对抗校验 | 中 | World 退回纯规则；砍对抗校验 |
+| D14 | 缓存三坑 + single-flight + 降级 | 中 | 不做 Redis，只保内存 + 接口 |
+| D15 | 指标卡 + 压测 + 缓存对比实验 | 低 | 压测用 20 次请求，不做并发 |
+| D16 | 图谱 + 内联编辑（**闸门 3**） | 中 | 退成只读图谱 |
+| D17 | 边界态（0 分支 / 断线 / 超长 / 空作品） | 低 | 只做空态与错误态 |
+| D18 | 测试补齐 + **缓冲日** | — | 缓冲日用来还债 |
+| D19 | 部署 + README + 架构图 + 仓库转 public | 低 | 无 |
+| D20 | 演示录屏 + 白纸复盘 + 简历 | — | 无 |
 
 ---
 
-## 4. 每日收尾（5 分钟，不许省）
+## 5. 每天固定动作（15 分钟）
 
-1. `git commit`（message 说人话：`feat: 分支快照与回退`）
-2. 往 `docs/PROGRESS.md` 追加 5 行
-3. 有新决策 → 追加到 `docs/DECISIONS.md`
-4. 明天的第一件事写进 PROGRESS 最后一行
+**早上开场（5 分钟）**
 
-> 这 5 分钟同时解决两件事：防止明天接不上、提前排练面试。
+```powershell
+cd D:\project-zgz\LLM\Branchtale
+git status -sb
+python -c "import app.models; print('env ok')"
+```
+
+**晚上收尾（10 分钟）**
+
+```powershell
+git add -A
+git commit -m "<今天做了什么>"
+git push
+```
+
+然后向 `docs/PROGRESS.md` 追加 5 行。
+
+> 加这条的原因：D1 的 `.idea` 混进提交、`sqlmodel` 坏包、DNS 抖动，都源于「没有固定检查动作」。15 分钟能省掉以后每次 30 分钟的排查。
 
 ---
 
-## 5. D20 演示脚本（先写死，边做边对齐）
+## 6. 三个闸门
 
-1. 打开阅读器 → 衬线正文 + 两个选择卡片
+| 闸门 | 时间 | 判据 | 不通过就砍 |
+|---|---|---|---|
+| 1 | D6 晚 | 点击 → 出字 → 状态变 → 能回退，全绿 | 砍 D13 对抗校验、D16 编辑器 |
+| 2 | D12 晚 | 一次请求产出 3 条 AgentRun + 完整 trace | 砍 WorldAgent 的 LLM 层 |
+| 3 | D16 晚 | 测试是否已开始写 | 冻结功能，D17–D18 全给测试 |
+
+---
+
+## 7. 功能边界（不变）
+
+**做**：多作品与切换、作者/读者模式切换、节点表单编辑与审核状态机、读者阅读进度、三 Agent（Plot/Character 真 LLM，World 规则+LLM）、Agent 对抗校验、Chroma + RAG + 评测集、指标与 trace、压测与缓存对比实验、图谱（只读 + 内联编辑）、部署与文档、25+ 测试。
+
+**不做**：用户系统/登录/多租户、拖拽式编辑器、书签/分享/评论/移动端、自动发布。
+
+---
+
+## 8. 相对 v1 的 6 处变更
+
+1. RAG 提前到 D9（原 D11）——先建检索服务，Agent 才能用
+2. D9 / D12 标为高风险，各留半日缓冲
+3. D2 加依赖侦察——把 Chroma / LangGraph 的安装风险提前
+4. 新增「环境事实卡」——今天的坑变成文档，不再重复
+5. 每天固定 `git push`——不再「最后一天统一推」
+6. 每行加「卡住就砍」——从整体止损细化到单日止损
+
+---
+
+## 9. D20 演示脚本（先写死，边做边对齐）
+
+1. 阅读器 → 衬线正文 + 两个选择卡片
 2. 点选择 → SSE 逐字 → 侧栏状态高亮
-3. 再点一次同一个选择 → **命中缓存，秒出**（讲：预生成 + 命中率）
+3. 再点同一选择 → 命中缓存，秒出
 4. 回退 → 时间线显示路径 → 回到上一节点
 5. 切作者端 → 图谱 → 点节点看 AgentRun 与红色冲突
 6. 指标卡：命中率 / P95 / 拦截数
-7. 最后：拔掉 API key 再点一次 → 降级为预写文本 + 提示
-
----
-
-## 6. 当前状态
-
-见 `docs/PROGRESS.md`。
+7. 拔掉 API key 再点一次 → 降级为预写文本 + 提示
