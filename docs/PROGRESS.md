@@ -75,3 +75,10 @@
 - 明天第一件事：D8 —— 审核状态机 + 多作品 + 作者口令 + 读者端 published 过滤
 - 有没有偏离计划：否
 - 新增的坑：① `request.form()` 强依赖 python-multipart，不装就只能自己解析 urlencoded；② 作者端保存后必须 303 重定向（PRG），否则刷新会重复提交；③ 删除选择后历史快照里的 `choice_id` 找不到对象，时间线要能降级成「起点」；④ 手验往演示库写测试数据要记得清理（外键与 published 统计都会受影响）
+
+### D8 · 2026-12-06
+- 做了什么：作者口令（`AUTHOR_PASSWORD` 设置时走 `/author/login` + HMAC Cookie token，未设置时仅本机 IP 可访问；`/author` 整组挂依赖，登录/登出走 public router）；审核状态机（draft→needs_review→published，needs_review 可驳回回 draft，draft 直发 400，编辑页下拉只列允许的状态）；多作品（新建/编辑作品，工作台统计）；读者端只认 published（草稿节点 404、指向草稿的选择降级为「作者还没写这一章」）；pytest 61 passed
+- 卡在哪：无（或按实际填）
+- 明天第一件事：D9 —— Chroma 接入 + RAG 检索（侦察已完成，风险已降为中）
+- 有没有偏离计划：否
+- 新增的坑：① 口令为空时「本机」判定依赖 `request.client.host`，TestClient 默认 host 是 `testclient`，测试必须显式传 `client=("127.0.0.1", 50000)`；② 状态机校验必须在服务层，模板只负责「可选项」展示；③ 读者端过滤要做两处（节点 404 + 选择目标降级），只做一处会暴露草稿存在性；④ 手验时若 8000 端口被占，先确认跑的是新代码再验
