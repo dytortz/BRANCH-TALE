@@ -47,3 +47,10 @@
 - 明天第一件事：D4 —— `_stream_text` 换真 LLM（先全文再回放）+ Memory 缓存，命中时 `meta.cached = true`，事件契约一个字段不改
 - 有没有偏离计划：否
 - 新增的坑：① 测试必须 monkeypatch `stream_delay_ms=0`，否则每字睡 30ms；② 把 footer 和 script 一起贴到 `</head>` 后面，HTML 仍能渲染但页面顶部多一份页脚，pytest 查不出来 —— 改模板后必须亲眼看页面；③ CSS 文件末尾没有换行时，git diff 会把追加的样式块显示成「插在 @media 里」，容易看错，追加前先确认文件末尾有换行
+
+### D4 · 2026-12-06
+- 做了什么：真 LLM 接入（httpx 打 DeepSeek 的 OpenAI 兼容 `/chat/completions`，非流式生成 + 按字回放）；`services/prompt|llm|cache|generator` 四件套；Memory 缓存整个回放包，键带 g/p/m 三个版本号，命中 `meta.cached=true` 且秒回放；未配置 key / 调用失败发 `degraded` 事件 + 占位文本且不写缓存；pytest 23 passed
+- 卡在哪：本机没有 API key，真生成链路只由测试覆盖（`MockTransport` + monkeypatch），没做真实模型手验；无 key 的降级链路已在浏览器手验
+- 明天第一件事：D5 —— 状态侧栏 + 快照写入，把 `state_update` 真正渲染出来；顺手用真 key 补一次 D4 手验
+- 有没有偏离计划：否
+- 新增的坑：① `from app.services import cache` 拿到的是模块不是实例，缓存要暴露模块级函数；② PyCharm 新建文件忘保存 → 0 字节，pytest 少收集 3 个测试，总数对不上先看文件大小；③ 改 `.env` 后 `--reload` 不生效，必须手动重启 uvicorn；④ 降级结果不能进缓存，否则一次故障会被缓存放大
