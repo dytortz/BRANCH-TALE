@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block title %}分支时间线 · {{ view.branch_short }}{% endblock %}
+
+{% block content %}
+<article class="timeline-page">
+  <p class="chapter__kicker">分支 {{ view.branch_short }} · 共 {{ view.steps|length }} 步</p>
+  <h1 class="chapter__title">分支时间线</h1>
+  <p class="timeline__hint">回退会从选中的那一步派生一条新分支，旧分支原样保留。</p>
+
+  <ol class="timeline">
+    {% for step in view.steps %}
+    <li class="timeline__item{% if step.is_current %} timeline__item--current{% endif %}">
+      <span class="timeline__index">{{ step.index }}</span>
+
+      <div class="timeline__body">
+        <p class="timeline__meta">第 {{ step.chapter }} 章 · {{ step.title }} · {{ step.at }}</p>
+        {% if step.choice_text %}
+        <p class="timeline__choice">选择：{{ step.choice_text }}</p>
+        {% else %}
+        <p class="timeline__choice">起点</p>
+        {% endif %}
+      </div>
+
+      {% if step.is_current %}
+      <span class="timeline__now">当前</span>
+      {% else %}
+      <form method="post" action="/read/rollback/{{ step.snapshot_id }}">
+        <button type="submit" class="button">回到这里</button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+
+  <p><a class="link" href="/read/{{ view.current_node_id }}">返回阅读</a></p>
+</article>
+{% endblock %}

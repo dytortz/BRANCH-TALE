@@ -5,10 +5,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import timezone
+from zoneinfo import ZoneInfo
 
 from sqlmodel import Session, select
 
 from app.models import BranchSnapshot, Choice, Node, Story
+from app.services.snapshot import branch_history
+
+SHANGHAI = ZoneInfo("Asia/Shanghai")
 
 
 @dataclass(frozen=True)
@@ -34,6 +39,35 @@ class ReaderView:
     char_count: int
     characters: dict
     branch_short: str
+    can_undo: bool
+    undo_target_id: str | None
+
+
+@dataclass(frozen=True)
+class TimelineStep:
+    index: int
+    snapshot_id: str
+    node_id: str
+    chapter: int
+    title: str
+    choice_text: str
+    at: str
+    is_current: bool
+
+
+@dataclass(frozen=True)
+class TimelineView:
+    branch_short: str
+    steps: list[TimelineStep]
+    current_node_id: str
+
+
+def _fmt_time(value) -> str:
+    if value is None:
+        return ""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(SHANGHAI).strftime("%m-%d %H:%M")
 
 
 def get_entry_node_id(session: Session) -> str | None:
@@ -49,7 +83,10 @@ def get_entry_node_id(session: Session) -> str | None:
 
 
 def get_reader_view(
-    session: Session, node_id: str, snapshot: BranchSnapshot
+    session: Session,
+    node_id: str,
+    current_snapshot: BranchSnapshot,
+    parent_snapshot: BranchSnapshot | None,
 ) -> ReaderView | None:
     node = session.get(Node, node_id)
     if node is None:
@@ -77,6 +114,45 @@ def get_reader_view(
             for c in choices
         ],
         char_count=char_count,
-        characters=snapshot.character_state_json or {},
-        branch_short=snapshot.branch_id[:8],
+        characters=current_snapshot.character_state_json or {},
+        branch_short=current_snapshot.branch_id[:8],
+        can_undo=(
+                parent_snapshot is not None
+                and parent_snapshot.branch_id == current_snapshot.branch_id
+        ),
+        undo_target_id=(
+            parent_snapshot.id
+            if parent_snapshot is not None
+               and parent_snapshot.branch_id == current_snapshot.branch_id
+            else None
+        ),
+    )
+
+
+def get_timeline_view(session: Session, branch_id: str) -> TimelineView | None:
+    history = branch_history(session, branch_id)
+    if not history:
+        return None
+
+    steps: list[TimelineStep] = []
+    for index, snap in enumerate(history, start=1):
+        node = session.get(Node, snap.node_id)
+        choice = session.get(Choice, snap.choice_id) if snap.choice_id else None
+        steps.append(
+            TimelineStep(
+                index=index,
+                snapshot_id=snap.id,
+                node_id=snap.node_id,
+                chapter=node.chapter if node else 0,
+                title=node.title if node else snap.node_id,
+                choice_text=choice.text if choice else "",
+                at=_fmt_time(snap.created_at),
+                is_current=(index == len(history)),
+            )
+        )
+
+    return TimelineView(
+        branch_short=branch_id[:8],
+        steps=steps,
+        current_node_id=history[-1].node_id,
     )

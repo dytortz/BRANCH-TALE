@@ -3,9 +3,15 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlmodel import Session
 
 from app.db import get_session
-from app.models import Node
-from app.services.reader import get_entry_node_id, get_reader_view
-from app.services.snapshot import COOKIE_MAX_AGE, COOKIE_NAME, ensure_branch
+from app.models import BranchSnapshot, Node
+from app.services.reader import get_entry_node_id, get_reader_view, get_timeline_view
+from app.services.snapshot import (
+    COOKIE_MAX_AGE,
+    COOKIE_NAME,
+    ensure_branch,
+    parent_of,
+    rollback_to,
+)
 from app.templating import templates
 
 router = APIRouter()
@@ -17,6 +23,46 @@ def index(request: Request, session: Session = Depends(get_session)):
     if node_id is None:
         return templates.TemplateResponse(request, "empty.html", {}, status_code=404)
     return RedirectResponse(url=f"/read/{node_id}", status_code=307)
+
+
+@router.get("/read/{node_id}/timeline", response_class=HTMLResponse)
+def timeline(request: Request, node_id: str, session: Session = Depends(get_session)):
+    branch_id = request.cookies.get(COOKIE_NAME)
+    if not branch_id:
+        return RedirectResponse(url=f"/read/{node_id}", status_code=303)
+
+    view = get_timeline_view(session, branch_id)
+    if view is None:
+        return templates.TemplateResponse(
+            request, "not_found.html", {"node_id": node_id}, status_code=404
+        )
+    return templates.TemplateResponse(request, "timeline.html", {"view": view})
+
+
+@router.post("/read/rollback/{snapshot_id}")
+def rollback(
+    request: Request, snapshot_id: str, session: Session = Depends(get_session)
+):
+    target = session.get(BranchSnapshot, snapshot_id)
+    branch_id = request.cookies.get(COOKIE_NAME)
+
+    # 只允许回退自己这条分支里的快照
+    if target is None or not branch_id or target.branch_id != branch_id:
+        return templates.TemplateResponse(
+            request, "not_found.html", {"node_id": snapshot_id}, status_code=404
+        )
+
+    new_branch, snap = rollback_to(session, target)
+
+    response = RedirectResponse(url=f"/read/{snap.node_id}", status_code=303)
+    response.set_cookie(
+        COOKIE_NAME,
+        new_branch,
+        max_age=COOKIE_MAX_AGE,
+        httponly=True,
+        samesite="lax",
+    )
+    return response
 
 
 @router.get("/read/{node_id}", response_class=HTMLResponse)
@@ -33,7 +79,7 @@ def read_node(request: Request, node_id: str, session: Session = Depends(get_ses
         )
     branch_id, snap = ensured
 
-    view = get_reader_view(session, node_id, snap)
+    view = get_reader_view(session, node_id, snap, parent_of(session, snap))
     if view is None:
         return templates.TemplateResponse(
             request, "not_found.html", {"node_id": node_id}, status_code=404

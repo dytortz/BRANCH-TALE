@@ -367,3 +367,119 @@ body {
   .reader-grid { grid-template-columns: 1fr; gap: 2rem; }
   .state { position: static; }
 }
+
+/* ---------- D6：时间线与回退 ---------- */
+
+.state__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem;
+  align-items: center;
+  margin-top: .9rem;
+  padding-top: .8rem;
+  border-top: 1px dashed var(--rule);
+}
+
+.state__actions form { margin: 0; }
+
+.state__link {
+  font-family: var(--sans);
+  font-size: .72rem;
+  letter-spacing: .06em;
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+
+.state__link:hover { border-bottom-color: var(--accent); }
+
+.button {
+  padding: .32rem .7rem;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: .72rem;
+  letter-spacing: .06em;
+  cursor: pointer;
+  transition: border-color .18s ease, color .18s ease;
+}
+
+.button:hover,
+.button:focus-visible { border-color: var(--accent); color: var(--accent); }
+
+.timeline-page { max-width: 46rem; }
+
+.timeline__hint {
+  margin: 1rem 0 2rem;
+  color: var(--muted);
+  font-size: .95rem;
+}
+
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-left: 1px dashed var(--rule);
+}
+
+.timeline__item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: .9rem;
+  padding: .2rem 0 1.4rem 1.1rem;
+}
+
+.timeline__item::before {
+  content: "";
+  position: absolute;
+  left: -0.32rem;
+  top: .45rem;
+  width: .55rem;
+  height: .55rem;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+}
+
+.timeline__item--current::before {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.timeline__index {
+  flex: none;
+  width: 1.2rem;
+  padding-top: .1rem;
+  font-family: var(--sans);
+  font-size: .75rem;
+  color: var(--muted);
+}
+
+.timeline__body { flex: 1; min-width: 0; }
+
+.timeline__meta {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: .78rem;
+  color: var(--muted);
+}
+
+.timeline__choice {
+  margin: .25rem 0 0;
+  font-size: .98rem;
+}
+
+.timeline__now {
+  padding-top: .25rem;
+  font-family: var(--sans);
+  font-size: .7rem;
+  letter-spacing: .12em;
+  color: var(--accent);
+}
+
+@media (max-width: 600px) {
+  .timeline__item { flex-wrap: wrap; }
+}

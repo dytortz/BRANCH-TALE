@@ -1,10 +1,10 @@
-"""D5：分支快照。
+"""D5 分支快照 + D6 回退。
 
 不变量（ARCHITECTURE §4）：
 1. 快照只增不改：这里只有 add + commit，没有 update。
 2. path_json 长度 == 走过的步数，末尾元素 == 当前 node_id。
-3. 回退派生新快照（D6 实现）。
-4. 同一 branch_id 的 created_at 严格递增（用 _created_after 兜底）。
+3. 回退派生新快照：parent 指向目标，branch_id 不同（D-002）。
+4. 同一 branch_id 的 created_at 严格递增（_created_after 兜底）。
 """
 from __future__ import annotations
 
@@ -35,6 +35,22 @@ def latest_snapshot(session: Session, branch_id: str) -> BranchSnapshot | None:
         .limit(1)
     )
     return session.exec(stmt).first()
+
+
+def branch_history(session: Session, branch_id: str) -> list[BranchSnapshot]:
+    """按时间升序的整条分支，时间线页面用。"""
+    stmt = (
+        select(BranchSnapshot)
+        .where(BranchSnapshot.branch_id == branch_id)
+        .order_by(BranchSnapshot.created_at)
+    )
+    return list(session.exec(stmt).all())
+
+
+def parent_of(session: Session, snap: BranchSnapshot) -> BranchSnapshot | None:
+    if not snap.parent_snapshot_id:
+        return None
+    return session.get(BranchSnapshot, snap.parent_snapshot_id)
 
 
 def _created_after(parent: BranchSnapshot) -> datetime:
@@ -135,3 +151,28 @@ def record_step(
     session.commit()
     session.refresh(snap)
     return snap, deltas
+
+
+def rollback_to(
+    session: Session, target: BranchSnapshot
+) -> tuple[str, BranchSnapshot]:
+    """回退 = 从目标快照派生一条新分支（D-002）。
+
+    旧分支一个字节都不动；新分支的 parent 指向目标，path/状态照抄，
+    choice_id 置空（这一步是「回来的」不是「选出来的」）。
+    """
+    new_id = new_branch_id()
+    snap = BranchSnapshot(
+        story_id=target.story_id,
+        branch_id=new_id,
+        parent_snapshot_id=target.id,
+        node_id=target.node_id,
+        choice_id=None,
+        path_json=list(target.path_json),
+        character_state_json=deepcopy(target.character_state_json),
+        world_flags_json=deepcopy(target.world_flags_json or {}),
+    )
+    session.add(snap)
+    session.commit()
+    session.refresh(snap)
+    return new_id, snap

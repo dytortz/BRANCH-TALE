@@ -64,6 +64,16 @@
     {% endif %}
 
     <p class="state__branch">分支 · {{ view.branch_short }}</p>
+
+    <div class="state__actions">
+      <a class="state__link" href="/read/{{ view.node_id }}/timeline">分支时间线</a>
+      {% if view.can_undo %}
+      <form method="post" action="/read/rollback/{{ view.undo_target_id }}">
+        <button type="submit" class="button">撤回一步</button>
+      </form>
+      {% endif %}
+    </div>
+
     <p class="state__note" data-state-note></p>
   </aside>
 </div>
