@@ -54,3 +54,14 @@ def test_generate_text_raises_on_http_error(monkeypatch):
         asyncio.run(
             llm.generate_text([{"role": "user", "content": "x"}], transport=transport)
         )
+
+def test_build_messages_includes_facts():
+    msgs = prompt.build_messages(
+        premise="守塔人丢失了自己的名字。",
+        node_title="灰塔",
+        node_tail="他记得灰。",
+        choice_text="推开铁门",
+        facts=["塔火只能由无名者点燃。"],
+    )
+    assert "相关世界设定" in msgs[1]["content"]
+    assert "塔火只能由无名者点燃。" in msgs[1]["content"]

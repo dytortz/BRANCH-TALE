@@ -1,14 +1,4 @@
-"""D5：把上下文变成「回放包」。
-
-D5 起回放包只装「内容与路由结果」，不再装角色状态：
-状态随分支走，缓存的是生成结果，两者放一起会跨分支串味。
-{
-  "text": str,
-  "next_node_id": str | None,
-  "degraded": bool,
-  "reason": str | None,
-}
-"""
+"""D9：回放包 + 世界事实。生成时把检索结果交给 prompt，缓存仍只存文本与路由结果。"""
 from __future__ import annotations
 
 import logging
@@ -45,6 +35,7 @@ async def produce_packet(
     node_title: str,
     node_tail: str,
     choice_text: str,
+    facts: list[str] | None = None,
 ) -> dict:
     if not settings.llm_api_key:
         return make_packet(PENDING_TEXT, degraded=True, reason="no_api_key")
@@ -54,6 +45,7 @@ async def produce_packet(
         node_title=node_title,
         node_tail=node_tail,
         choice_text=choice_text,
+        facts=facts,
     )
     try:
         text = await llm.generate_text(messages)

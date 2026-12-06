@@ -1,13 +1,14 @@
-"""D5：快照 + 真实状态。
+"""D9：真生成 + 缓存 + 世界事实检索。
 
-- 已发布的后继：写快照（根/步进），state_update 用快照里的角色状态，done 带 snapshot_id
-- 生成分支：不写快照（D7 才把生成内容落库），state_update 只回当前分支状态、deltas 为空
-- 缓存只存「文本 + 路由结果」，角色状态每次按分支算，避免跨分支串味
+- 请求上下文里建索引（幂等）并算好检索 query；
+- 生成分支里检索 top_k 事实塞进 prompt；失败则按无检索继续；
+- 缓存仍只存「文本 + 路由结果」，事实不进缓存（与分支无关，且可能被 D11 替换）。
 """
 from __future__ import annotations
 
 import asyncio
 import json
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -16,7 +17,9 @@ from sqlmodel import Session
 from app.config import settings
 from app.db import get_session
 from app.models import Choice, Node, Story
-from app.services import cache, generator, snapshot
+from app.services import cache, generator, rag, snapshot
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api", tags=["api"])
 
@@ -73,13 +76,16 @@ async def choose(
         raise HTTPException(status_code=404, detail="node not found")
 
     story = session.get(Story, node.story_id)
+    story_id = story.id if story else ""
     premise = story.premise if story else ""
     node_title = node.title
     node_tail = (node.prewritten_content or "")[-600:]
     choice_text = choice.text
 
     # 分支：有 cookie 用 cookie，没有就地为当前节点开一条
-    ensured = snapshot.ensure_branch(session, node.id, request.cookies.get(snapshot.COOKIE_NAME))
+    ensured = snapshot.ensure_branch(
+        session, node.id, request.cookies.get(snapshot.COOKIE_NAME)
+    )
     if ensured is None:
         raise HTTPException(status_code=404, detail="branch unavailable")
     branch_id, branch_snap = ensured
@@ -88,7 +94,15 @@ async def choose(
     deltas: list[dict] = []
     snapshot_id: str | None = None
 
-    key = cache.cache_key(story.id if story else "", node.id, choice_id)
+    # D9：建索引（幂等）；失败不影响生成
+    try:
+        rag.ensure_index(session, story_id)
+    except Exception:
+        logger.warning("事实索引建立失败，按无检索继续", exc_info=True)
+
+    retrieval_query = f"{node_title} {choice_text} {node_tail[-200:]}"
+
+    key = cache.cache_key(story_id, node.id, choice_id)
 
     # 有已发布的后继：当场追加一步快照（请求上下文里写库，秒级）
     published = None
@@ -137,11 +151,19 @@ async def choose(
         skeleton = generator.make_packet(generator.PENDING_TEXT)
         yield _meta(choice_id, node.id, skeleton, cached=False)
 
+        facts: list[str] = []
+        try:
+            hits = rag.retrieve(story_id, retrieval_query)
+            facts = [h.content for h in hits]
+        except Exception:
+            logger.warning("事实检索失败，按无检索继续", exc_info=True)
+
         packet = await generator.produce_packet(
             premise=premise,
             node_title=node_title,
             node_tail=node_tail,
             choice_text=choice_text,
+            facts=facts,
         )
         if packet["degraded"]:
             yield sse("degraded", {"reason": packet["reason"] or "unknown"})

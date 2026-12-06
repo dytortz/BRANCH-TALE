@@ -1,4 +1,4 @@
-"""D4：拼 prompt。纯函数，不碰网络、不碰 DB。"""
+"""D4：拼 prompt；D9：把检索到的世界事实拼进 user 消息。纯函数。"""
 from __future__ import annotations
 
 SYSTEM_PROMPT = (
@@ -15,15 +15,24 @@ def build_messages(
     node_title: str,
     node_tail: str,
     choice_text: str,
+    facts: list[str] | None = None,
 ) -> list[dict]:
-    user = (
-        f"故事前提：{premise or '（未提供）'}\n"
-        f"当前章节：{node_title or '（未提供）'}\n"
-        f"当前正文结尾（节选）：\n{node_tail or '（空）'}\n\n"
-        f"读者刚刚选择了：{choice_text}\n\n"
-        "请从当前正文结尾处自然接续，写出这一段接下来发生的事。"
-    )
+    lines: list[str] = [f"故事前提：{premise or '（未提供）'}"]
+
+    if facts:
+        lines.append("相关世界设定（必须遵守，不得与之矛盾）：")
+        lines.extend(f"- {fact}" for fact in facts)
+        lines.append("")
+
+    lines.append(f"当前章节：{node_title or '（未提供）'}")
+    lines.append("当前正文结尾（节选）：")
+    lines.append(node_tail or "（空）")
+    lines.append("")
+    lines.append(f"读者刚刚选择了：{choice_text}")
+    lines.append("")
+    lines.append("请从当前正文结尾处自然接续，写出这一段接下来发生的事。")
+
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": user},
+        {"role": "user", "content": "\n".join(lines)},
     ]

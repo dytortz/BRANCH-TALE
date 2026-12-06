@@ -36,5 +36,9 @@ class Settings(BaseSettings):
     # D8：作者端口令；为空时仅本机可访问
     author_password: str = ""
 
+    # D9：Chroma 存储目录与检索条数
+    chroma_dir: str = "./chroma"
+    rag_top_k: int = 5
+
 
 settings = Settings()

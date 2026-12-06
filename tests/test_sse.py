@@ -9,7 +9,7 @@ from app.config import settings
 from app.db import get_session
 from app.main import app
 from app.seed import seed_demo
-from app.services import cache, generator, llm
+from app.services import cache, generator, llm, rag
 
 
 @pytest.fixture()
@@ -147,6 +147,7 @@ def test_llm_failure_degrades_and_is_not_cached(client, monkeypatch):
 
     assert len(calls) == 2  # 降级结果不进缓存
 
+
 def test_published_choice_writes_snapshot(client):
     with client.stream("GET", "/api/choose/graytower-c1") as resp:
         resp.read()
@@ -192,3 +193,29 @@ def test_generated_choice_writes_no_snapshot(client):
     done = events[-1][1]
     assert done["snapshot_id"] is None
     assert done["next_node_id"] is None
+
+
+def test_generation_uses_retrieved_facts(client, monkeypatch):
+    monkeypatch.setattr(settings, "llm_api_key", "test-key")
+    calls = []
+
+    async def fake_generate(messages):
+        calls.append(messages)
+        return "他开口。"
+
+    hit = rag.FactHit(
+        id="graytower-f5",
+        content="塔火只能由无名者点燃。",
+        fact_type="rule",
+        subject="塔火",
+        score=0.9,
+    )
+    monkeypatch.setattr(llm, "generate_text", fake_generate)
+    monkeypatch.setattr(rag, "retrieve", lambda *a, **k: [hit])
+
+    with client.stream("GET", "/api/choose/graytower-c3") as resp:
+        resp.read()
+
+    assert calls, "LLM 没有被调用"
+    prompt_text = calls[0][1]["content"]
+    assert "塔火只能由无名者点燃。" in prompt_text
