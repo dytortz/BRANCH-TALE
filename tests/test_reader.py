@@ -42,10 +42,13 @@ def _first_rollback_target(html):
     return match.group(1) if match else None
 
 
-def test_root_redirects_to_first_node(client):
-    resp = client.get("/", follow_redirects=False)
-    assert resp.status_code == 307
-    assert resp.headers["location"] == "/read/graytower-n1"
+def test_root_renders_landing_cards(client):
+    resp = client.get("/")
+    assert resp.status_code == 200
+    assert "我是读者" in resp.text
+    assert "我是作者" in resp.text
+    assert "/read/graytower-n1" in resp.text
+    assert "3 个节点" in resp.text
 
 
 def test_reader_renders_prose_and_choices(client):
@@ -142,11 +145,14 @@ def test_rollback_rejects_other_branch(client):
     other = TestClient(app)
     other.get("/read/graytower-n1")
     _take_step(other, "graytower-c1")
-    other_target = _first_rollback_target(other.get("/read/graytower-n2/timeline").text)
+    other_target = _first_rollback_target(
+        other.get("/read/graytower-n2/timeline").text
+    )
     assert other_target
 
     resp = client.post(f"/read/rollback/{other_target}", follow_redirects=False)
     assert resp.status_code == 404
+
 
 def test_rollback_branch_has_no_undo(client):
     """回退派生出的分支，parent 指向旧分支快照，不能当撤回目标。"""

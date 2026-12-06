@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}{% if mode == "new" %}新增选择{% else %}编辑选择{% endif %} · 作者工作台{% endblock %}
+
+{% block content %}
+<article class="admin">
+  <p class="chapter__kicker">作者工作台 · 第 {{ node.chapter }} 章 · {{ node.title }}</p>
+  <h1 class="chapter__title">{% if mode == "new" %}新增选择{% else %}编辑选择{% endif %}</h1>
+
+  {% if error %}<p class="form-error">{{ error }}</p>{% endif %}
+
+  <form class="admin-form" method="post"
+        action="{% if mode == 'new' %}/author/nodes/{{ node.id }}/choices/new{% else %}/author/choices/{{ choice.id }}/edit{% endif %}">
+    <label class="field">
+      <span class="field__label">文本</span>
+      <input class="field__input" type="text" name="text" required
+             value="{{ choice.text if choice else (form.text if form else '') }}">
+    </label>
+
+    <label class="field">
+      <span class="field__label">指向节点</span>
+      <select class="field__input" name="next_node_id">
+        <option value="">（无：读者点它会生成）</option>
+        {% for n in nodes %}
+        <option value="{{ n.id }}"
+          {% if choice and choice.next_node_id == n.id %}selected{% endif %}>
+          第 {{ n.chapter }} 章 · {{ n.title }}
+        </option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <label class="field">
+      <span class="field__label">排序</span>
+      <input class="field__input" type="number" name="sort_order" min="0"
+             value="{{ choice.sort_order if choice else (form.sort_order if form else 0) }}">
+    </label>
+
+    <p class="form-actions">
+      <button class="button" type="submit">保存</button>
+      <a class="link" href="/author/nodes/{{ node.id }}/edit">回节点编辑</a>
+    </p>
+  </form>
+</article>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}StoryWeave · 互动叙事{% endblock %}
+
+{% block content %}
+<section class="landing">
+  <h1 class="landing__title">StoryWeave</h1>
+  <p class="landing__lede">作者审核下的互动叙事：读者做选择，故事为此改变。</p>
+
+  <div class="landing__cards">
+    <section class="card">
+      <h2 class="card__title">我是读者</h2>
+      {% if entries %}
+      <ul class="card__list">
+        {% for entry in entries %}
+        <li class="card__item">
+          <a class="link" href="/read/{{ entry.entry_node_id }}">{{ entry.title }}</a>
+          <span class="card__meta">{{ entry.chapter_count }} 章已发布</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="card__meta">还没有已发布的作品。</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2 class="card__title">我是作者</h2>
+      <p class="card__meta">
+        {{ stats.story_count }} 部作品 · {{ stats.node_count }} 个节点 · {{ stats.review_count }} 待审
+      </p>
+      <p class="card__actions">
+        <a class="button" href="/author">进入工作台</a>
+      </p>
+      <p class="card__meta">D8 起需要口令，现在仅本机演示可用。</p>
+    </section>
+  </div>
+</section>
+{% endblock %}

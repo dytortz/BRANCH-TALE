@@ -4,7 +4,8 @@ from sqlmodel import Session
 
 from app.db import get_session
 from app.models import BranchSnapshot, Node
-from app.services.reader import get_entry_node_id, get_reader_view, get_timeline_view
+from app.services import author as author_service
+from app.services.reader import get_reader_view, get_timeline_view
 from app.services.snapshot import (
     COOKIE_MAX_AGE,
     COOKIE_NAME,
@@ -19,10 +20,11 @@ router = APIRouter()
 
 @router.get("/", include_in_schema=False)
 def index(request: Request, session: Session = Depends(get_session)):
-    node_id = get_entry_node_id(session)
-    if node_id is None:
-        return templates.TemplateResponse(request, "empty.html", {}, status_code=404)
-    return RedirectResponse(url=f"/read/{node_id}", status_code=307)
+    entries = author_service.published_entries(session)
+    stats = author_service.author_stats(session)
+    return templates.TemplateResponse(
+        request, "landing.html", {"entries": entries, "stats": stats}
+    )
 
 
 @router.get("/read/{node_id}/timeline", response_class=HTMLResponse)

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block title %}作者工作台 · StoryWeave{% endblock %}
+
+{% block content %}
+<article class="admin">
+  <p class="chapter__kicker">作者工作台</p>
+  <h1 class="chapter__title">作品</h1>
+  <p class="timeline__hint">D8 起这里需要口令；现在仅本机演示可用。</p>
+
+  {% if stories %}
+  <table class="admin-table">
+    <thead>
+      <tr><th>作品</th><th>节点</th><th>已发布</th><th>待审</th><th>选择</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for s in stories %}
+      <tr>
+        <td>
+          <strong>{{ s.story.title }}</strong><br>
+          <span class="admin-muted">{{ s.story.premise }}</span>
+        </td>
+        <td>{{ s.node_count }}</td>
+        <td>{{ s.published_count }}</td>
+        <td>{{ s.review_count }}</td>
+        <td>{{ s.choice_count }}</td>
+        <td><a class="button" href="/author/stories/{{ s.story.id }}">节点列表</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="ending">还没有作品。</p>
+  {% endif %}
+
+  <p><a class="link" href="/">回入口页</a></p>
+</article>
+{% endblock %}

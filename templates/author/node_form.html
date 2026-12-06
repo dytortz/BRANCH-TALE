@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block title %}{% if mode == "new" %}新建节点{% else %}{{ node.title }}{% endif %} · 作者工作台{% endblock %}
+
+{% block content %}
+<article class="admin">
+  <p class="chapter__kicker">作者工作台 · {{ story.title }}</p>
+  <h1 class="chapter__title">{% if mode == "new" %}新建节点{% else %}编辑节点{% endif %}</h1>
+
+  {% if error %}<p class="form-error">{{ error }}</p>{% endif %}
+  {% if saved %}<p class="form-ok">已保存。</p>{% endif %}
+
+  <form class="admin-form" method="post"
+        action="{% if mode == 'new' %}/author/stories/{{ story.id }}/nodes/new{% else %}/author/nodes/{{ node.id }}/edit{% endif %}">
+    <label class="field">
+      <span class="field__label">章节</span>
+      <input class="field__input" type="number" name="chapter" min="1"
+             value="{{ node.chapter if node else (form.chapter if form else 1) }}">
+    </label>
+
+    <label class="field">
+      <span class="field__label">标题</span>
+      <input class="field__input" type="text" name="title" required
+             value="{{ node.title if node else (form.title if form else '') }}">
+    </label>
+
+    <label class="field">
+      <span class="field__label">状态</span>
+      <select class="field__input" name="status">
+        {% for status in statuses %}
+        <option value="{{ status }}"
+          {% if node and node.status == status %}selected{% elif not node and status == 'draft' %}selected{% endif %}>
+          {{ labels[status] }}
+        </option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <label class="field">
+      <span class="field__label">正文（预写内容）</span>
+      <textarea class="field__input field__textarea" name="content" rows="14">{{ node.prewritten_content if node else (form.content if form else '') }}</textarea>
+    </label>
+
+    <p class="form-actions">
+      <button class="button" type="submit">保存</button>
+      <a class="link" href="/author/stories/{{ story.id }}">回节点列表</a>
+    </p>
+  </form>
+
+  {% if mode == "edit" %}
+  <section class="admin-section">
+    <h2 class="chapter__title chapter__title--small">选择（{{ choices|length }}）</h2>
+
+    {% if choices %}
+    <table class="admin-table">
+      <thead><tr><th>#</th><th>文本</th><th>指向</th><th></th></tr></thead>
+      <tbody>
+        {% for choice in choices %}
+        <tr>
+          <td>{{ choice.sort_order }}</td>
+          <td>{{ choice.text }}</td>
+          <td class="admin-muted">{{ choice.next_title }}</td>
+          <td class="admin-actions">
+            <a class="button" href="/author/choices/{{ choice.id }}/edit">编辑</a>
+            <form method="post" action="/author/choices/{{ choice.id }}/delete"
+                  onsubmit="return confirm('删除这个选择？')">
+              <button class="button button--danger" type="submit">删除</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="ending">还没有选择。</p>
+    {% endif %}
+
+    <h3 class="chapter__kicker">新增选择</h3>
+    <form class="admin-form admin-form--inline" method="post"
+          action="/author/nodes/{{ node.id }}/choices/new">
+      <label class="field">
+        <span class="field__label">文本</span>
+        <input class="field__input" type="text" name="text" required>
+      </label>
+      <label class="field">
+        <span class="field__label">指向节点</span>
+        <select class="field__input" name="next_node_id">
+          <option value="">（无：读者点它会生成）</option>
+          {% for n in nodes %}
+          <option value="{{ n.id }}">第 {{ n.chapter }} 章 · {{ n.title }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="field">
+        <span class="field__label">排序</span>
+        <input class="field__input" type="number" name="sort_order" min="0" value="0">
+      </label>
+      <p class="form-actions"><button class="button" type="submit">新增</button></p>
+    </form>
+  </section>
+  {% endif %}
+</article>
+{% endblock %}
