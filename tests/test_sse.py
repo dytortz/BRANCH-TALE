@@ -9,11 +9,15 @@ from app.config import settings
 from app.db import get_session
 from app.main import app
 from app.seed import seed_demo
+from app.services import cache, generator, llm
 
 
 @pytest.fixture()
 def client(monkeypatch):
     monkeypatch.setattr(settings, "stream_delay_ms", 0)  # 测试不睡
+    monkeypatch.setattr(settings, "llm_api_key", "")     # 默认不联网
+    cache.clear()
+
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -32,6 +36,7 @@ def client(monkeypatch):
         yield TestClient(app)
     finally:
         app.dependency_overrides.clear()
+        cache.clear()
 
 
 def _events(resp):
@@ -82,3 +87,62 @@ def test_dangling_choice_has_no_next_node(client):
 def test_unknown_choice_returns_404(client):
     resp = client.get("/api/choose/nope")
     assert resp.status_code == 404
+
+
+def test_generated_text_is_cached(client, monkeypatch):
+    monkeypatch.setattr(settings, "llm_api_key", "test-key")
+    calls = []
+
+    async def fake_generate(messages):
+        calls.append(messages)
+        return "他推开门，雪落进来。"
+
+    monkeypatch.setattr(llm, "generate_text", fake_generate)
+
+    with client.stream("GET", "/api/choose/graytower-c3") as resp:
+        resp.read()
+    first = _events(resp)
+    assert first[0][0] == "meta"
+    assert first[0][1]["cached"] is False
+    assert "".join(d["t"] for e, d in first if e == "token") == "他推开门，雪落进来。"
+    assert first[-1][1]["next_node_id"] is None
+    assert len(calls) == 1
+
+    with client.stream("GET", "/api/choose/graytower-c3") as resp:
+        resp.read()
+    second = _events(resp)
+    assert second[0][1]["cached"] is True
+    assert "".join(d["t"] for e, d in second if e == "token") == "他推开门，雪落进来。"
+    assert len(calls) == 1  # 第二次没有打模型
+
+
+def test_without_api_key_falls_back_to_placeholder(client):
+    with client.stream("GET", "/api/choose/graytower-c3") as resp:
+        resp.read()
+
+    events = _events(resp)
+    names = [e for e, _ in events]
+    assert names[0] == "meta"
+    assert "degraded" in names
+    text = "".join(d["t"] for e, d in events if e == "token")
+    assert text == generator.PENDING_TEXT
+
+
+def test_llm_failure_degrades_and_is_not_cached(client, monkeypatch):
+    monkeypatch.setattr(settings, "llm_api_key", "test-key")
+    calls = []
+
+    async def boom(messages):
+        calls.append(1)
+        raise llm.LLMError("boom")
+
+    monkeypatch.setattr(llm, "generate_text", boom)
+
+    for _ in range(2):
+        with client.stream("GET", "/api/choose/graytower-c3") as resp:
+            resp.read()
+        events = _events(resp)
+        assert any(e == "degraded" for e, _ in events)
+        assert "".join(d["t"] for e, d in events if e == "token") == generator.PENDING_TEXT
+
+    assert len(calls) == 2  # 降级结果不进缓存

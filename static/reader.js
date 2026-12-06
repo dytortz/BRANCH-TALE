@@ -53,6 +53,9 @@
     const body = document.createElement("div");
     body.className = "prose stream__body";
 
+    let meta = null;
+    let degraded = false;
+
     host.replaceChildren(label, body);
 
     try {
@@ -81,12 +84,16 @@
           if (!ev) continue;
 
           if (ev.event === "meta") {
-            label.textContent = "正在生成…";
+            meta = ev.data;
+            label.textContent = meta.cached ? "已从缓存回放" : "正在生成…";
           } else if (ev.event === "token") {
             body.textContent += ev.data.t;
             window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
           } else if (ev.event === "state_update") {
             label.textContent = "状态已更新";
+          } else if (ev.event === "degraded") {
+            degraded = true;
+            label.textContent = "模型不可用，已回退到占位文本";
           } else if (ev.event === "done") {
             done = ev.data;
           } else if (ev.event === "error") {
@@ -101,7 +108,9 @@
           window.location.href = `/read/${done.next_node_id}`;
         }, 600);
       } else {
-        label.textContent = "这一章还没写（D4 会在这里生成）";
+        label.textContent = degraded
+          ? "降级结束：未配置密钥或调用失败，内容未保存"
+          : "生成结束（内容未保存，D5 会写入快照）";
         setBusy(false);
       }
     } catch (err) {

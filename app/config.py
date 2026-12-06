@@ -24,6 +24,11 @@ class Settings(BaseSettings):
     # D3：假流每字间隔，测试里置 0
     stream_delay_ms: int = 30
 
+    # D4：真 LLM 调用参数
+    llm_timeout_s: int = 60
+    llm_max_tokens: int = 700
+    llm_temperature: float = 0.8
+
     llm_api_key: str = ""
     llm_base_url: str = "https://api.deepseek.com"
     llm_model: str = "deepseek-chat"
