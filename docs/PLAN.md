@@ -17,7 +17,8 @@
 | D4 真 LLM 调用 + Memory 缓存 | ✅ |
 | D5 状态侧栏 + 快照写入 | ✅ |
 | D6 回退 + 分支时间线（闸门 1） | ✅ |
-| D7–D20 | 待做 |
+| D7 入口页 + 作者端 CRUD + 发布 | ✅ |
+| D8–D20 | 待做 |
 
 D1 交付证据：`storyweave.db` 8 张表、`journal_mode=wal`、`pytest 1 passed`、提交 `8790d07` 已推送至 `dytortz/BRANCH-TALE`。
 
@@ -30,6 +31,8 @@ D4 交付证据：`services/prompt|llm|cache|generator` 四件套、断头选择
 D5 交付证据：`branch_snapshot` 根/步进写入（path 末尾 == 当前节点、parent 链、created_at 严格递增）、阅读器状态侧栏、`done.snapshot_id` 填充、生成分支不写快照、`pytest 32 passed`、提交 `59b0c01` 已推送。
 
 D6 交付证据：回退派生新分支（旧分支保留、`parent` 指向目标、cookie 切换）、`/read/{id}/timeline` 时间线（逐步回退、当前步标记）、跨分支回退 404、`pytest 39 passed`、提交 `baff584` 已推送。**闸门 1 通过**。
+
+D7 交付证据：入口页双卡（读者列已发布作品 / 作者进工作台）、作者端节点与选择 CRUD、发布开关、表单零新依赖（`parse_qs`）、`pytest 48 passed`、提交 `8f935b2` 已推送。
 
 ---
 
