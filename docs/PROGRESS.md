@@ -54,3 +54,10 @@
 - 明天第一件事：D5 —— 状态侧栏 + 快照写入，把 `state_update` 真正渲染出来；顺手用真 key 补一次 D4 手验
 - 有没有偏离计划：否
 - 新增的坑：① `from app.services import cache` 拿到的是模块不是实例，缓存要暴露模块级函数；② PyCharm 新建文件忘保存 → 0 字节，pytest 少收集 3 个测试，总数对不上先看文件大小；③ 改 `.env` 后 `--reload` 不生效，必须手动重启 uvicorn；④ 降级结果不能进缓存，否则一次故障会被缓存放大
+
+### D5 · 2026-12-06
+- 做了什么：分支快照（根快照 + 步进追加：path_json 末尾 == 当前节点、parent_snapshot_id 成链、角色状态单调推进、created_at 严格递增）；阅读器右侧「故事状态」侧栏（首屏服务端渲染 + `state_update` 实时更新）；`done.snapshot_id` 填上；快照只在已发布节点写入，生成分支不落库；把角色状态从缓存回放包里剥离，避免跨分支串味；pytest 32 passed；顺手用真 key 验了 D4 真生成（graytower-c3 → 476 token、无 degraded 帧）
+- 卡在哪：无（浏览器截图被环境沙箱拦住，改用 HTTP 16 项 + Node 执行 reader.js 11 项验证，全绿）
+- 明天第一件事：D6 —— 回退 + 分支时间线（闸门 1）
+- 有没有偏离计划：否
+- 新增的坑：① 缓存包里带角色状态会跨分支串味，状态必须按请求时的分支算；② `sw_branch` 靠 Cookie，清 Cookie 就是新读者（预期行为，不是 bug）；③ 每个不带 Cookie 的请求都会新开分支，手验会给演示库留下分支数据；④ Windows PowerShell 5.1 读**无 BOM 的 UTF-8 脚本**会按 ANSI 解析，脚本里的中文字符串直接导致语法错误 —— 验证脚本要么全 ASCII，要么存成 UTF-8 with BOM
