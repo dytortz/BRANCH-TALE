@@ -66,7 +66,7 @@ app/
 templates/       reader 端 / 作者端
 static/          reader.css reader.js
 tests/           pytest（121 条）
-docs/            PLAN PROGRESS ARCHITECTURE DECISIONS ENVIRONMENT DEMO
+docs/            PLAN PROGRESS ARCHITECTURE DECISIONS ENVIRONMENT DEMO INTERVIEW RETRO
 ```
 
 ## 实测指标（同一题材三本书）
