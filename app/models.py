@@ -230,3 +230,17 @@ class ChoiceEffect(SQLModel, table=True):
     cost_note: str = ""
     effects_json: dict[str, Any] = Field(sa_column=Column(JSON, nullable=False))
     irreversible: bool = False
+
+
+class Foreshadow(SQLModel, table=True):
+    """D16：伏笔台账。埋在哪章、是否回收。"""
+    __tablename__ = "foreshadow"
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    story_id: str = Field(foreign_key="story.id", index=True)
+    key: str
+    note: str
+    chapter_number: int = 0
+    planned_payoff: str = ""
+    status: str = "open"  # open | paid
+    created_at: datetime = Field(default_factory=utcnow)

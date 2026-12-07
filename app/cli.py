@@ -120,6 +120,16 @@ def cmd_stats(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_extract(args: argparse.Namespace) -> int:
+    init_db()
+    with Session(engine) as session:
+        totals = asyncio.run(
+            longform.extract_story(session, args.story, force=args.force)
+        )
+    print(json.dumps(totals, ensure_ascii=False, indent=2))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -150,6 +160,11 @@ def main(argv: list[str] | None = None) -> int:
     stats_parser = sub.add_parser("stats", help="写作计量与成本估算")
     stats_parser.add_argument("--story", required=True)
     stats_parser.set_defaults(func=cmd_stats)
+
+    extract_parser = sub.add_parser("extract", help="给已写章节补抽取事实/伏笔")
+    extract_parser.add_argument("--story", required=True)
+    extract_parser.add_argument("--force", action="store_true")
+    extract_parser.set_defaults(func=cmd_extract)
 
     args = parser.parse_args(argv)
     return args.func(args)

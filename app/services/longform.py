@@ -5,11 +5,12 @@
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
 from sqlmodel import Session, select
 
-from app.agents import critic, merge, planner, writer
+from app.agents import critic, extractor, merge, planner, writer
 from app.config import settings
 from app.models import (
     AgentRun,
@@ -21,8 +22,12 @@ from app.models import (
     Node,
     Story,
     StoryBible,
+    WorldFact,
 )
 from app.services import rag
+from app.services import facts as facts_store
+
+logger = logging.getLogger(__name__)
 
 
 class LongformError(RuntimeError):
@@ -173,6 +178,9 @@ def _chapter_context(session: Session, story: Story, chapter: Chapter) -> dict:
         "previous_summary": previous.summary if previous else "",
         "facts": [],
         "characters": {},
+        "open_foreshadows": [
+            f.note for f in facts_store.open_foreshadows(session, story.id)
+        ],
     }
 
 
@@ -322,6 +330,11 @@ async def write_chapter(
     _store_conflicts(session, conflicts, runs)
     session.commit()
 
+    try:
+        await _extract_chapter(session, story, chapter, text, node.id)
+    except Exception:
+        logger.warning("事实抽取失败，跳过本章", exc_info=True)
+
     wire_choices(session, story_id)
 
     return WriteResult(node, decision, scores, conflicts, len(runs), False)
@@ -399,6 +412,110 @@ def _ensure_choice(
         )
     )
     return 1
+
+
+async def _extract_chapter(
+    session: Session, story: Story, chapter: Chapter, text: str, node_id: str
+) -> tuple[int, int, int]:
+    """章后抽取事实/伏笔；失败返回 0，不阻塞主链路。"""
+    existing = [
+        f.content
+        for f in session.exec(
+            select(WorldFact)
+            .where(WorldFact.story_id == story.id)
+            .order_by(WorldFact.created_at.desc())
+            .limit(30)
+        ).all()
+    ]
+    open_keys = [
+        f.key for f in facts_store.open_foreshadows(session, story.id, limit=30)
+    ]
+    result = await extractor.run(
+        {
+            "chapter_title": chapter.title,
+            "chapter_text": text,
+            "existing_facts": existing,
+            "open_keys": open_keys,
+        }
+    )
+    if result.status != "ok":
+        return (0, 0, 0)
+
+    created_facts = facts_store.save_facts(
+        session, story.id, result.output.get("facts", []), chapter_number=chapter.number
+    )
+    created_fs = facts_store.save_foreshadows(
+        session, story.id, chapter.number, result.output.get("foreshadows", [])
+    )
+    paid = facts_store.mark_paid(
+        session, story.id, result.output.get("paid_keys", [])
+    )
+
+    session.add(
+        AgentRun(
+            story_id=story.id,
+            node_id=node_id,
+            agent_name="extractor",
+            output_json=result.output,
+            status="ok",
+            latency_ms=result.latency_ms,
+            prompt_version=settings.prompt_version,
+            model=settings.model_version,
+        )
+    )
+    session.commit()
+
+    if created_facts:
+        try:
+            rag.ensure_index(session, story.id, force=True)
+        except Exception:
+            logger.warning("事实索引重建失败", exc_info=True)
+
+    return (created_facts, created_fs, paid)
+
+
+async def extract_story(
+    session: Session, story_id: str, *, force: bool = False
+) -> dict:
+    """给已写章节补抽取（跳过已抽过的，除非 force）。"""
+    story = session.get(Story, story_id)
+    if story is None:
+        raise LongformError("作品不存在")
+
+    chapters = [
+        c
+        for c in session.exec(
+            select(Chapter)
+            .where(Chapter.story_id == story_id)
+            .order_by(Chapter.number)
+        ).all()
+        if c.node_id
+    ]
+
+    totals = {"chapters": 0, "facts": 0, "foreshadows": 0, "paid": 0}
+    for chapter in chapters:
+        node = session.get(Node, chapter.node_id)
+        if node is None:
+            continue
+        if not force:
+            done = session.exec(
+                select(AgentRun).where(
+                    AgentRun.node_id == node.id,
+                    AgentRun.agent_name == "extractor",
+                )
+            ).first()
+            if done is not None:
+                continue
+
+        created_facts, created_fs, paid = await _extract_chapter(
+            session, story, chapter, node.prewritten_content, node.id
+        )
+        totals["chapters"] += 1
+        totals["facts"] += created_facts
+        totals["foreshadows"] += created_fs
+        totals["paid"] += paid
+
+    return totals
 
 
 def wire_choices(session: Session, story_id: str) -> int:

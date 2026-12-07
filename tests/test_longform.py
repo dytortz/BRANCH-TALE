@@ -6,7 +6,7 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
 from app.agents import critic, writer
-from app.models import Chapter, Choice, ChoiceEffect, Node
+from app.models import AgentRun, Chapter, Choice, ChoiceEffect, Foreshadow, Node, WorldFact
 from app.services import llm, longform
 
 CLEAN_TEXT = (
@@ -263,6 +263,64 @@ def test_writer_fails_on_persistent_loop(monkeypatch):
 
     assert result.status == "failed"
     assert "循环" in (result.error or "")
+
+
+def test_write_chapter_extracts_facts(env, monkeypatch):
+    session, story = env
+
+    async def fake_generate(messages, **kwargs):
+        system = messages[0]["content"]
+        if "抽取器" in system:
+            return json.dumps(
+                {
+                    "facts": [
+                        {
+                            "fact_type": "place",
+                            "subject": "塔",
+                            "content": "塔基有一百一十三级石阶。",
+                        }
+                    ],
+                    "foreshadows": [
+                        {
+                            "key": "key-name",
+                            "note": "铜钥匙上的刻字",
+                            "planned_payoff": "结局",
+                        }
+                    ],
+                    "paid_keys": [],
+                },
+                ensure_ascii=False,
+            )
+        if "共情审校" in system:
+            return json.dumps(
+                {
+                    "scores": {
+                        "concrete": 4,
+                        "cost": 4,
+                        "irreversible": 4,
+                        "restraint": 4,
+                    },
+                    "summary": "摘要",
+                    "issues": [],
+                    "conflicts": [],
+                },
+                ensure_ascii=False,
+            )
+        return CLEAN_TEXT
+
+    monkeypatch.setattr(llm, "generate_text", fake_generate)
+    asyncio.run(longform.write_chapter(session, story.id, 1))
+
+    assert session.exec(
+        select(WorldFact).where(WorldFact.story_id == story.id)
+    ).all()
+    assert session.exec(
+        select(Foreshadow).where(Foreshadow.story_id == story.id)
+    ).all()
+    runs = session.exec(
+        select(AgentRun).where(AgentRun.agent_name == "extractor")
+    ).all()
+    assert len(runs) == 1
 
 
 def _make_five(session):

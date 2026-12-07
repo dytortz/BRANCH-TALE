@@ -40,6 +40,12 @@ def build_messages(context: dict, target_words: int) -> list[dict]:
         lines.append(f"前情摘要：{context['previous_summary']}")
         lines.append("")
 
+    foreshadows = context.get("open_foreshadows") or []
+    if foreshadows:
+        lines.append("尚未回收的伏笔（能自然呼应就呼应，不要硬塞）：")
+        lines.extend(f"- {item}" for item in foreshadows)
+        lines.append("")
+
     lines.extend(
         [
             f"本章：第 {context.get('chapter_number')} 章《{context.get('chapter_title')}》",
