@@ -12,9 +12,13 @@ SENT_MIN = 8
 NGRAM = 8
 
 
-def _sentences(text: str) -> list[str]:
+def sentences(text: str, min_len: int = SENT_MIN) -> list[str]:
     parts = re.split(r"[。！？\n]", text or "")
-    return [p.strip() for p in parts if len(p.strip()) >= SENT_MIN]
+    return [p.strip() for p in parts if len(p.strip()) >= min_len]
+
+
+def _sentences(text: str) -> list[str]:
+    return sentences(text)
 
 
 def loop_metrics(text: str) -> dict:

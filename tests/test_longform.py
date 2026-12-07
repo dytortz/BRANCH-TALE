@@ -323,6 +323,50 @@ def test_write_chapter_extracts_facts(env, monkeypatch):
     assert len(runs) == 1
 
 
+def test_writer_prompt_includes_state_and_banned():
+    messages = writer.build_messages(
+        {
+            "theme": "t",
+            "tone": "",
+            "taboos": "",
+            "style_anchor": "",
+            "chapter_number": 3,
+            "chapter_title": "三",
+            "chapter_goal": "g",
+            "previous_summary": "",
+            "facts": [],
+            "characters": {},
+            "previous_state": "时间：夜；物件：灯油=半罐",
+            "banned_sentences": ["他站起来，膝盖响了一声"],
+        },
+        1000,
+    )
+    user = messages[1]["content"]
+    assert "时间：夜" in user
+    assert "膝盖响了一声" in user
+
+
+def test_writer_rewrites_reused_sentences(monkeypatch):
+    banned = "他站起来，膝盖响了一声"
+    calls = []
+
+    async def fake_generate(messages, **kwargs):
+        calls.append(messages)
+        if len(calls) == 1:
+            return banned + "。" + CLEAN_TEXT
+        return CLEAN_TEXT
+
+    monkeypatch.setattr(llm, "generate_text", fake_generate)
+    context = _writer_context()
+    context["banned_sentences"] = [banned]
+
+    result = asyncio.run(writer.run(context, target_words=300))
+
+    assert result.status == "ok"
+    assert len(calls) == 2
+    assert banned not in result.output["text"]
+
+
 def _make_five(session):
     return longform.save_plan(
         session,

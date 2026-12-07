@@ -71,6 +71,13 @@ def test_extractor_parses_json(monkeypatch):
                     {"key": "fire-name", "note": "说真名会熄火", "planned_payoff": ""}
                 ],
                 "paid_keys": ["old-key"],
+                "state": {
+                    "time": "夜",
+                    "place": "塔顶",
+                    "items": {"灯油": "半罐"},
+                    "people": {"孩子": "塔下"},
+                    "open_actions": ["他要去挑油"],
+                },
             },
             ensure_ascii=False,
         )
@@ -85,6 +92,7 @@ def test_extractor_parses_json(monkeypatch):
     assert result.output["facts"][0]["fact_type"] == "rule"
     assert result.output["foreshadows"][0]["key"] == "fire-name"
     assert result.output["paid_keys"] == ["old-key"]
+    assert result.output["state"]["time"] == "夜"
 
 
 def test_writer_prompt_includes_foreshadows():

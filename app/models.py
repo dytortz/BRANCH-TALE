@@ -244,3 +244,23 @@ class Foreshadow(SQLModel, table=True):
     planned_payoff: str = ""
     status: str = "open"  # open | paid
     created_at: datetime = Field(default_factory=utcnow)
+
+
+class ChapterState(SQLModel, table=True):
+    """D17：章末状态快照（时间 / 地点 / 物件 / 人物位置 / 未完成动作）。"""
+    __tablename__ = "chapter_state"
+
+    story_id: str = Field(foreign_key="story.id", primary_key=True)
+    chapter_number: int = Field(primary_key=True)
+    time_label: str = ""
+    place: str = ""
+    items_json: dict[str, Any] = Field(
+        default_factory=dict, sa_column=Column(JSON, nullable=False)
+    )
+    people_json: dict[str, Any] = Field(
+        default_factory=dict, sa_column=Column(JSON, nullable=False)
+    )
+    open_actions_json: list[str] = Field(
+        default_factory=list, sa_column=Column(JSON, nullable=False)
+    )
+    created_at: datetime = Field(default_factory=utcnow)

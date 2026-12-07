@@ -46,6 +46,18 @@ def build_messages(context: dict, target_words: int) -> list[dict]:
         lines.extend(f"- {item}" for item in foreshadows)
         lines.append("")
 
+    if context.get("previous_state"):
+        lines.append(
+            f"上一章结束时的状态（必须保持一致）：{context['previous_state']}"
+        )
+        lines.append("")
+
+    banned = context.get("banned_sentences") or []
+    if banned:
+        lines.append("以下句子已经在别的章节出现过，禁止复用：")
+        lines.extend(f"- {sentence}" for sentence in banned[:20])
+        lines.append("")
+
     lines.extend(
         [
             f"本章：第 {context.get('chapter_number')} 章《{context.get('chapter_title')}》",
@@ -119,6 +131,27 @@ async def run(context: dict, *, target_words: int = 4000) -> AgentResult:
             "failed",
             "文本出现循环重复",
         )
+
+    # D17：跨章句复用检查
+    banned = set(context.get("banned_sentences") or [])
+    if banned:
+        reused = [s for s in quality.sentences(text) if s in banned]
+        if reused:
+            retry_messages = messages + [
+                {
+                    "role": "user",
+                    "content": (
+                        "上一版复用了这些已经出现过的句子，请重写，"
+                        "一句都不要再用：\n" + "\n".join(reused[:10])
+                    ),
+                }
+            ]
+            try:
+                retry_text = _clean(await _call(retry_messages, budget))
+                if not quality.is_degenerate(quality.loop_metrics(retry_text)):
+                    text = retry_text
+            except llm.LLMError:
+                pass
 
     # 20 万字最怕「每章只写两千字」：明显偏短时补一次扩写
     if len(text) < int(target_words * 0.7):

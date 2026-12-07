@@ -10,7 +10,14 @@
 
   {% if rows %}
   <ol class="ending-list">
+    {% set ns = namespace(current="") %}
     {% for row in rows %}
+    {% if row.story_title != ns.current %}
+    <li class="ending-list__group">
+      <h2 class="ending-list__story">{{ row.story_title }}</h2>
+    </li>
+    {% set ns.current = row.story_title %}
+    {% endif %}
     <li class="ending-list__item{% if row.reached %} ending-list__item--reached{% endif %}">
       <div class="ending-list__body">
         <p class="ending-list__title">

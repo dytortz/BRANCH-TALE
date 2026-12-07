@@ -759,3 +759,7 @@ body {
   color: var(--muted);
 }
 
+
+.ending-list__group { list-style: none; margin: 1.8rem 0 .4rem; border-bottom: 1px solid var(--rule); }
+.ending-list__story { margin: 0 0 .5rem; font-family: var(--sans); font-size: .85rem; letter-spacing: .08em; color: var(--muted); }
+

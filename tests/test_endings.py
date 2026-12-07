@@ -138,6 +138,7 @@ def test_endings_list_and_choice_cost(env, monkeypatch):
 
     page = client.get("/endings")
     assert page.status_code == 200
+    assert "灰塔·长篇" in page.text
     for title in ("灰烬", "陆昭", "守塔人"):
         assert title in page.text
 

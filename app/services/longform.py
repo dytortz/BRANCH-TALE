@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from dataclasses import dataclass
 
 from sqlmodel import Session, select
@@ -26,6 +27,8 @@ from app.models import (
 )
 from app.services import rag
 from app.services import facts as facts_store
+from app.services import quality
+from app.services import states as states_store
 
 logger = logging.getLogger(__name__)
 
@@ -167,6 +170,7 @@ def _chapter_context(session: Session, story: Story, chapter: Chapter) -> dict:
             Chapter.number == chapter.number - 1,
         )
     ).first()
+    prev_state = states_store.previous_state(session, story.id, chapter.number)
     return {
         "theme": bible.theme if bible else "",
         "tone": bible.tone if bible else "",
@@ -181,7 +185,41 @@ def _chapter_context(session: Session, story: Story, chapter: Chapter) -> dict:
         "open_foreshadows": [
             f.note for f in facts_store.open_foreshadows(session, story.id)
         ],
+        "previous_state": (
+            states_store.state_digest(prev_state) if prev_state else ""
+        ),
+        "banned_sentences": _banned_sentences(
+            session, story.id, exclude_node_id=chapter.node_id
+        ),
     }
+
+
+def _banned_sentences(
+    session: Session,
+    story_id: str,
+    *,
+    exclude_node_id: str | None = None,
+    limit: int | None = None,
+) -> list[str]:
+    """跨章句台账：统计已写章节里出现过的句子，供写作时禁用。
+
+    prompt 只展示最高频的少量句子，但检查用完整集合。
+    """
+    counts: Counter[str] = Counter()
+    chapters = session.exec(
+        select(Chapter).where(Chapter.story_id == story_id)
+    ).all()
+    for chapter in chapters:
+        if not chapter.node_id:
+            continue
+        if exclude_node_id and chapter.node_id == exclude_node_id:
+            continue
+        node = session.get(Node, chapter.node_id)
+        if node is None:
+            continue
+        counts.update(quality.sentences(node.prewritten_content))
+    rows = counts.most_common(limit) if limit else counts.most_common()
+    return [sentence for sentence, _ in rows]
 
 
 def _store_run(session: Session, story: Story, result, node_id: str = "") -> AgentRun:
@@ -449,6 +487,9 @@ async def _extract_chapter(
     )
     paid = facts_store.mark_paid(
         session, story.id, result.output.get("paid_keys", [])
+    )
+    states_store.save_state(
+        session, story.id, chapter.number, result.output.get("state") or {}
     )
 
     session.add(

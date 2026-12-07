@@ -82,6 +82,7 @@ class EndingRow:
     loses: str
     keeps: str
     reached: bool
+    story_title: str = ""
 
 
 def _fmt_time(value) -> str:
@@ -187,6 +188,7 @@ def get_endings_view(session: Session, branch_id: str | None) -> list[EndingRow]
         node = session.get(Node, ending.node_id) if ending.node_id else None
         if node is None or node.status != "published":
             continue
+        story = session.get(Story, ending.story_id)
         rows.append(
             EndingRow(
                 key=ending.key,
@@ -195,6 +197,7 @@ def get_endings_view(session: Session, branch_id: str | None) -> list[EndingRow]
                 loses=ending.loses,
                 keeps=ending.keeps,
                 reached=ending.node_id in reached,
+                story_title=story.title if story else "未命名故事",
             )
         )
     return rows

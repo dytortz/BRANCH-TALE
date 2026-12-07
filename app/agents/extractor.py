@@ -37,12 +37,16 @@ def build_messages(context: dict) -> list[dict]:
             "请抽取：",
             "- facts：本章新出现、值得长期记住的设定（人物 / 地点 / 规则 / 时间线 / 物品），0~3 条；",
             "- foreshadows：本章新埋下的伏笔（key 用英文短横线，note 一句话，planned_payoff 可空），0~2 条；",
-            "- paid_keys：本章回收了上面哪个伏笔（填 key，没有就空数组）。",
+            "- paid_keys：本章回收了上面哪个伏笔（填 key，没有就空数组）；",
+            "- state：本章结束那一刻的状态快照（时间、地点、关键物件数量、人物位置、尚未完成的动作）。",
             "",
             '只输出：{"facts": [{"fact_type": "character|place|rule|timeline|item", '
             '"subject": "...", "content": "..."}], '
             '"foreshadows": [{"key": "...", "note": "...", "planned_payoff": "..."}], '
-            '"paid_keys": []}',
+            '"paid_keys": [], '
+            '"state": {"time": "清晨|白天|黄昏|夜", "place": "...", '
+            '"items": {"灯油": "半罐"}, "people": {"孩子": "塔下"}, '
+            '"open_actions": ["他要去挑油"]}}',
         ]
     )
     return [
@@ -116,7 +120,23 @@ async def run(context: dict) -> AgentResult:
             "facts": _facts(data.get("facts")),
             "foreshadows": _foreshadows(data.get("foreshadows")),
             "paid_keys": [str(key) for key in paid if str(key).strip()],
+            "state": _state(data.get("state")),
         },
         latency,
         "ok",
     )
+
+
+def _state(raw) -> dict:
+    if not isinstance(raw, dict):
+        return {}
+    items = raw.get("items") if isinstance(raw.get("items"), dict) else {}
+    people = raw.get("people") if isinstance(raw.get("people"), dict) else {}
+    actions = raw.get("open_actions") if isinstance(raw.get("open_actions"), list) else []
+    return {
+        "time": str(raw.get("time") or ""),
+        "place": str(raw.get("place") or ""),
+        "items": {str(k): str(v) for k, v in items.items()},
+        "people": {str(k): str(v) for k, v in people.items()},
+        "open_actions": [str(a) for a in actions if str(a).strip()],
+    }
