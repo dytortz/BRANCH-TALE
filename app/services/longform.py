@@ -89,7 +89,7 @@ def save_plan(session: Session, brief: dict, plan: dict) -> Story:
             )
         )
 
-    for chapter in plan["chapters"]:
+    for chapter in _normalized_chapters(plan["chapters"]):
         session.add(
             Chapter(
                 story_id=story.id,
@@ -103,6 +103,20 @@ def save_plan(session: Session, brief: dict, plan: dict) -> Story:
     session.commit()
     session.refresh(story)
     return story
+
+
+def _normalized_chapters(chapters: list[dict]) -> list[dict]:
+    """共享章在前、结局章在后，并重新编号。
+
+    模型常把结局章插在中间（如 48 章结局、49 章又回主线），
+    会让第一个结局之后的分支全部不可达。
+    """
+    ordered = sorted(
+        chapters, key=lambda c: (bool(c.get("ending_key")), int(c["number"]))
+    )
+    for index, chapter in enumerate(ordered, start=1):
+        chapter["number"] = index
+    return ordered
 
 
 def story_plan(session: Session, story_id: str) -> dict | None:

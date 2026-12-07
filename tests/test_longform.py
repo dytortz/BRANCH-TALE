@@ -367,6 +367,38 @@ def test_writer_rewrites_reused_sentences(monkeypatch):
     assert banned not in result.output["text"]
 
 
+def test_save_plan_puts_endings_last(env):
+    session, _story = env
+    story = longform.save_plan(
+        session,
+        {
+            "title": "长篇四",
+            "premise": "x",
+            "theme": "t",
+            "tone": "",
+            "taboos": "",
+            "endings": [
+                {"key": "ashes", "title": "灰烬"},
+                {"key": "keeper", "title": "守塔人"},
+            ],
+        },
+        {
+            "chapters": [
+                {"number": 1, "title": "甲", "goal": "g", "ending_key": ""},
+                {"number": 2, "title": "乙", "goal": "g", "ending_key": "ashes"},
+                {"number": 3, "title": "丙", "goal": "g", "ending_key": ""},
+                {"number": 4, "title": "丁", "goal": "g", "ending_key": "keeper"},
+            ],
+            "chapter_count": 4,
+        },
+    )
+    chapters = session.exec(
+        select(Chapter).where(Chapter.story_id == story.id).order_by(Chapter.number)
+    ).all()
+    assert [c.title for c in chapters] == ["甲", "丙", "乙", "丁"]
+    assert [c.ending_key for c in chapters] == ["", "", "ashes", "keeper"]
+
+
 def _make_five(session):
     return longform.save_plan(
         session,
