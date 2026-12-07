@@ -24,7 +24,7 @@ def session():
 
 
 def _fake_llm(monkeypatch, *, plot_json, char_json):
-    async def fake_generate(messages):
+    async def fake_generate(messages, **kwargs):
         system = messages[0]["content"]
         return char_json if "角色状态" in system else plot_json
 

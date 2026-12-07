@@ -48,7 +48,9 @@ def build_messages(context: dict) -> list[dict]:
 async def run(context: dict) -> AgentResult:
     started = time.perf_counter()
     try:
-        raw = await llm.generate_text(build_messages(context))
+        raw = await llm.generate_text(
+            build_messages(context), max_tokens=1000
+        )
     except llm.LLMError as exc:
         latency = int((time.perf_counter() - started) * 1000)
         return AgentResult("character", {}, latency, "failed", str(exc)[:200])

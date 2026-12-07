@@ -54,15 +54,50 @@ def build_messages(context: dict, target_words: int) -> list[dict]:
     ]
 
 
+async def _call(messages: list[dict], budget: int) -> str:
+    return await llm.generate_text(messages, max_tokens=budget)
+
+
 async def run(context: dict, *, target_words: int = 4000) -> AgentResult:
     started = time.perf_counter()
+    budget = min(8192, max(2000, int(target_words * 2)))
+    messages = build_messages(context, target_words)
+
     try:
-        raw = await llm.generate_text(build_messages(context, target_words))
+        raw = await _call(messages, budget)
     except llm.LLMError as exc:
         latency = int((time.perf_counter() - started) * 1000)
         return AgentResult("writer", {}, latency, "failed", str(exc)[:200])
 
+    text = _clean(raw)
+
+    # 20 万字最怕「每章只写两千字」：明显偏短时补一次扩写
+    if len(text) < int(target_words * 0.7):
+        retry_messages = messages + [
+            {
+                "role": "user",
+                "content": (
+                    f"上一版只有 {len(text)} 字。请扩写到不少于 {target_words} 字，"
+                    "保持同样的密度与克制，不要靠重复凑字数。"
+                ),
+            }
+        ]
+        try:
+            raw_retry = await _call(retry_messages, budget)
+            longer = _clean(raw_retry)
+            if len(longer) > len(text):
+                text = longer
+        except llm.LLMError:
+            pass
+
     latency = int((time.perf_counter() - started) * 1000)
+    if len(text) < 200:
+        return AgentResult("writer", {"text": text}, latency, "failed", "正文过短")
+
+    return AgentResult("writer", {"text": text, "chars": len(text)}, latency, "ok")
+
+
+def _clean(raw: str) -> str:
     text = (raw or "").strip()
     if text.startswith("```"):
         text = text.strip("`").strip()
@@ -70,8 +105,4 @@ async def run(context: dict, *, target_words: int = 4000) -> AgentResult:
         first_break = text.find("\n")
         if first_break > 0:
             text = text[first_break + 1 :].strip()
-
-    if len(text) < 200:
-        return AgentResult("writer", {"text": text}, latency, "failed", "正文过短")
-
-    return AgentResult("writer", {"text": text, "chars": len(text)}, latency, "ok")
+    return text

@@ -89,27 +89,80 @@ def _normalize(data: dict, ending_keys: set[str]) -> list[dict]:
     return chapters
 
 
+def _ensure_endings(chapters: list[dict], endings: list[dict]) -> list[str]:
+    """模型经常漏写某个结局；补一节结局章，作者后续可改。返回补了哪些 key。"""
+    used = {c["ending_key"] for c in chapters if c["ending_key"]}
+    appended: list[str] = []
+
+    for ending in endings:
+        key = str(ending.get("key") or "").strip()
+        if not key or key in used:
+            continue
+        chapters.append(
+            {
+                "title": str(ending.get("title") or key)[:12],
+                "goal": "抵达结局：" + str(ending.get("epitaph") or "收束这条线"),
+                "ending_key": key,
+                "volume": "结局",
+            }
+        )
+        appended.append(key)
+
+    for index, chapter in enumerate(chapters, start=1):
+        chapter["number"] = index
+    return appended
+
+
 def validate(chapters: list[dict], ending_keys: set[str], chapter_count: int) -> None:
-    if len(chapters) != chapter_count:
-        raise PlannerError(f"章节数不对：期望 {chapter_count}，实际 {len(chapters)}")
+    """章数是「目标」不是契约：允许 ±50% 偏差，但每个结局必须有落点。"""
+    low = max(4, int(chapter_count * 0.5))
+    high = int(chapter_count * 1.5) + 1
+    if not (low <= len(chapters) <= high):
+        raise PlannerError(
+            f"章节数偏离太多：期望约 {chapter_count}，实际 {len(chapters)}"
+        )
+
     used = {c["ending_key"] for c in chapters if c["ending_key"]}
     missing = ending_keys - used
     if missing:
         raise PlannerError(f"这些结局没有落点：{'、'.join(sorted(missing))}")
 
 
-async def plan(brief: dict, *, chapter_count: int) -> dict:
-    try:
-        raw = await llm.generate_text(build_messages(brief, chapter_count))
-    except llm.LLMError as exc:
-        raise PlannerError(f"规划调用失败：{exc}") from exc
+async def plan(brief: dict, *, chapter_count: int, attempts: int = 2) -> dict:
+    """规划对格式很敏感：模型偶发不按 JSON 输出，重试一次比直接失败划算。"""
+    endings = brief.get("endings") or []
+    ending_keys = {str(e.get("key")) for e in endings}
+    last_error = "未知错误"
 
-    data = extract_json(raw)
-    if data is None:
-        raise PlannerError("模型没有返回可解析的 JSON")
+    for _ in range(max(1, attempts)):
+        try:
+            raw = await llm.generate_text(
+                build_messages(brief, chapter_count),
+                max_tokens=6000,
+                temperature=0.3,
+                response_format={"type": "json_object"},
+            )
+        except llm.LLMError as exc:
+            last_error = f"规划调用失败：{exc}"
+            continue
 
-    ending_keys = {str(e.get("key")) for e in (brief.get("endings") or [])}
-    chapters = _normalize(data, ending_keys)
-    validate(chapters, ending_keys, chapter_count)
+        data = extract_json(raw)
+        if data is None:
+            last_error = "模型没有返回可解析的 JSON（可能被截断）"
+            continue
 
-    return {"chapters": chapters, "chapter_count": chapter_count}
+        try:
+            chapters = _normalize(data, ending_keys)
+            appended = _ensure_endings(chapters, endings)
+            validate(chapters, ending_keys, chapter_count)
+        except PlannerError as exc:
+            last_error = str(exc)
+            continue
+
+        return {
+            "chapters": chapters,
+            "chapter_count": len(chapters),
+            "appended_endings": appended,
+        }
+
+    raise PlannerError(f"{last_error}（已重试 {attempts} 次）")

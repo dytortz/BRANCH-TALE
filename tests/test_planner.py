@@ -26,7 +26,7 @@ BRIEF = {
 def test_plan_prompt_contains_theme_and_endings(monkeypatch):
     captured = {}
 
-    async def fake_generate(messages):
+    async def fake_generate(messages, **kwargs):
         captured["messages"] = messages
         return json.dumps(
             {
@@ -54,8 +54,8 @@ def test_plan_prompt_contains_theme_and_endings(monkeypatch):
     assert 'key="ashes"' in user
 
 
-def test_plan_renumbers_and_requires_all_endings(monkeypatch):
-    async def missing_endings(messages):
+def test_plan_appends_missing_endings(monkeypatch):
+    async def missing_endings(messages, **kwargs):
         return json.dumps(
             {
                 "volumes": [
@@ -72,30 +72,25 @@ def test_plan_renumbers_and_requires_all_endings(monkeypatch):
         )
 
     monkeypatch.setattr(llm, "generate_text", missing_endings)
-    with pytest.raises(planner.PlannerError):
-        asyncio.run(planner.plan(BRIEF, chapter_count=2))
+    plan = asyncio.run(planner.plan(BRIEF, chapter_count=2))
 
-    async def full(messages):
+    assert plan["appended_endings"] == ["name", "keeper"]
+    assert [c["number"] for c in plan["chapters"]] == [1, 2, 3, 4]
+    assert {
+        c["ending_key"] for c in plan["chapters"] if c["ending_key"]
+    } == {"ashes", "name", "keeper"}
+
+
+def test_plan_rejects_far_off_chapter_count(monkeypatch):
+    async def tiny(messages, **kwargs):
         return json.dumps(
-            {
-                "volumes": [
-                    {
-                        "title": "卷",
-                        "chapters": [
-                            {"number": 9, "title": "甲", "ending_key": ""},
-                            {"number": 10, "title": "乙", "ending_key": "ashes"},
-                            {"number": 11, "title": "丙", "ending_key": "name"},
-                            {"number": 12, "title": "丁", "ending_key": "keeper"},
-                        ],
-                    }
-                ]
-            },
+            {"volumes": [{"chapters": [{"number": 1, "title": "甲"}]}]},
             ensure_ascii=False,
         )
 
-    monkeypatch.setattr(llm, "generate_text", full)
-    plan = asyncio.run(planner.plan(BRIEF, chapter_count=4))
-    assert [c["number"] for c in plan["chapters"]] == [1, 2, 3, 4]
+    monkeypatch.setattr(llm, "generate_text", tiny)
+    with pytest.raises(planner.PlannerError):
+        asyncio.run(planner.plan(BRIEF, chapter_count=12))
 
 
 def test_save_plan_persists_everything():

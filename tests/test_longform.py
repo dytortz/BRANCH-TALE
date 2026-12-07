@@ -55,7 +55,7 @@ def _fake(
     scores=None,
     conflicts=None,
 ):
-    async def fake_generate(messages):
+    async def fake_generate(messages, **kwargs):
         system = messages[0]["content"]
         if "共情审校" in system:
             return json.dumps(
@@ -76,7 +76,7 @@ def _fake(
 def test_writer_prompt_has_bible(monkeypatch):
     captured = {}
 
-    async def fake_generate(messages):
+    async def fake_generate(messages, **kwargs):
         captured["messages"] = messages
         return "雪落在铁门上。" * 40
 
@@ -106,7 +106,7 @@ def test_writer_prompt_has_bible(monkeypatch):
 
 
 def test_critic_low_scores_become_conflicts(monkeypatch):
-    async def fake_generate(messages):
+    async def fake_generate(messages, **kwargs):
         return json.dumps(
             {
                 "scores": {"concrete": 1, "cost": 3, "irreversible": 3, "restraint": 3},
@@ -172,3 +172,35 @@ def test_write_twice_raises(env, monkeypatch):
     asyncio.run(longform.write_chapter(session, story.id, 1))
     with pytest.raises(longform.LongformError):
         asyncio.run(longform.write_chapter(session, story.id, 1))
+
+
+def test_writer_retries_when_too_short(monkeypatch):
+    calls = []
+
+    async def fake_generate(messages, **kwargs):
+        calls.append(messages)
+        if len(calls) == 1:
+            return "短。"
+        return "雪落在铁门上。" * 60
+
+    monkeypatch.setattr(llm, "generate_text", fake_generate)
+    result = asyncio.run(
+        writer.run(
+            {
+                "theme": "t",
+                "tone": "",
+                "taboos": "",
+                "style_anchor": "",
+                "chapter_number": 1,
+                "chapter_title": "一",
+                "chapter_goal": "g",
+                "previous_summary": "",
+                "facts": [],
+                "characters": {},
+            },
+            target_words=1000,
+        )
+    )
+    assert result.status == "ok"
+    assert result.output["chars"] > 200
+    assert len(calls) == 2

@@ -59,7 +59,9 @@ def _scores(raw) -> dict[str, int]:
 async def run(context: dict, text: str) -> AgentResult:
     started = time.perf_counter()
     try:
-        raw = await llm.generate_text(build_messages(context, text))
+        raw = await llm.generate_text(
+            build_messages(context, text), max_tokens=1500
+        )
     except llm.LLMError as exc:
         latency = int((time.perf_counter() - started) * 1000)
         return AgentResult("critic", {}, latency, "failed", str(exc)[:200])

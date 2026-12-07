@@ -10,7 +10,7 @@ def test_extract_json_handles_code_fence():
 
 
 def test_plot_parses_json(monkeypatch):
-    async def fake_generate(messages):
+    async def fake_generate(messages, **kwargs):
         return '{"title": "门后", "text": "雪落下来。", "conflicts": []}'
 
     monkeypatch.setattr(llm, "generate_text", fake_generate)
@@ -33,7 +33,7 @@ def test_plot_parses_json(monkeypatch):
 
 
 def test_plot_falls_back_to_raw_text(monkeypatch):
-    async def fake_generate(messages):
+    async def fake_generate(messages, **kwargs):
         return "雪落下来。"
 
     monkeypatch.setattr(llm, "generate_text", fake_generate)
@@ -55,7 +55,7 @@ def test_plot_falls_back_to_raw_text(monkeypatch):
 
 
 def test_character_parses_deltas(monkeypatch):
-    async def fake_generate(messages):
+    async def fake_generate(messages, **kwargs):
         return (
             '{"characters": {"守塔人": {"memory": "松动"}}, '
             '"deltas": [{"character": "守塔人", "field": "memory", '

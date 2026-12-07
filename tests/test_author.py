@@ -154,7 +154,7 @@ def test_delete_choice(client):
     assert "沿塔基顺时针绕行" not in page.text
 
 def _fake_draft_llm(monkeypatch):
-    async def fake_generate(messages):
+    async def fake_generate(messages, **kwargs):
         system = messages[0]["content"]
         if "角色状态" in system:
             return '{"characters": {}, "deltas": [], "conflicts": []}'

@@ -93,7 +93,7 @@ def test_generated_text_is_cached(client, monkeypatch):
     monkeypatch.setattr(settings, "llm_api_key", "test-key")
     calls = []
 
-    async def fake_generate(messages):
+    async def fake_generate(messages, **kwargs):
         calls.append(messages)
         return "他推开门，雪落进来。"
 
@@ -132,7 +132,7 @@ def test_llm_failure_degrades_and_is_not_cached(client, monkeypatch):
     monkeypatch.setattr(settings, "llm_api_key", "test-key")
     calls = []
 
-    async def boom(messages):
+    async def boom(messages, **kwargs):
         calls.append(1)
         raise llm.LLMError("boom")
 
@@ -199,7 +199,7 @@ def test_generation_uses_retrieved_facts(client, monkeypatch):
     monkeypatch.setattr(settings, "llm_api_key", "test-key")
     calls = []
 
-    async def fake_generate(messages):
+    async def fake_generate(messages, **kwargs):
         calls.append(messages)
         return "他开口。"
 
