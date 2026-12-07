@@ -17,7 +17,7 @@ from pathlib import Path
 from sqlmodel import Session
 
 from app.db import engine, init_db
-from app.services import longform
+from app.services import evaluation, longform
 
 
 def _load_brief(path: str) -> dict:
@@ -94,6 +94,24 @@ def cmd_write(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_eval(args: argparse.Namespace) -> int:
+    init_db()
+    with Session(engine) as session:
+        data = asyncio.run(
+            evaluation.evaluate_story(
+                session, args.story, judge_chapters=args.judge
+            )
+        )
+
+    out = Path(args.out or f"reports/eval-{args.story[:8]}.md")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(evaluation.render_report(data), encoding="utf-8")
+
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+    print(f"report={out}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -114,6 +132,12 @@ def main(argv: list[str] | None = None) -> int:
     write_parser.add_argument("--words", type=int, default=4000)
     write_parser.add_argument("--force", action="store_true")
     write_parser.set_defaults(func=cmd_write)
+
+    eval_parser = sub.add_parser("eval", help="评测一部作品")
+    eval_parser.add_argument("--story", required=True)
+    eval_parser.add_argument("--judge", action="store_true", help="跑一致性 judge（慢/贵）")
+    eval_parser.add_argument("--out", default="")
+    eval_parser.set_defaults(func=cmd_eval)
 
     args = parser.parse_args(argv)
     return args.func(args)
