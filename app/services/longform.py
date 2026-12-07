@@ -535,7 +535,13 @@ def wire_choices(session: Session, story_id: str) -> int:
     endings = session.exec(
         select(Ending).where(Ending.story_id == story_id).order_by(Ending.created_at)
     ).all()
-    ending_chapter = {c.ending_key: c for c in written if c.ending_key}
+    # 每个结局可能有多章：按章号串成链，最后一个共享章指向链头
+    ending_groups: dict[str, list[Chapter]] = {}
+    for chapter in written:
+        if chapter.ending_key:
+            ending_groups.setdefault(chapter.ending_key, []).append(chapter)
+    for group in ending_groups.values():
+        group.sort(key=lambda c: c.number)
 
     # 「最后一个共享章」按大纲判定：写第 1 章时就该知道它不是终点
     shared_numbers = [c.number for c in chapters if not c.ending_key]
@@ -546,25 +552,40 @@ def wire_choices(session: Session, story_id: str) -> int:
 
     created = 0
     for chapter in written:
-        if chapter.ending_key:
-            continue
-
         node = session.get(Node, chapter.node_id)
         if node is None:
             continue
 
+        if chapter.ending_key:
+            group = ending_groups.get(chapter.ending_key, [])
+            index = next(
+                (i for i, c in enumerate(group) if c.number == chapter.number),
+                len(group) - 1,
+            )
+            if index + 1 < len(group):
+                nxt = group[index + 1]
+                created += _ensure_choice(
+                    session,
+                    node,
+                    key="ending-next",
+                    text="继续",
+                    next_node_id=nxt.node_id,
+                    cost_note="",
+                    irreversible=False,
+                )
+            continue
+
         if chapter.number == last_shared_number:
             for ending in endings:
-                target = ending_chapter.get(ending.key)
+                group = ending_groups.get(ending.key) or []
+                target = group[0] if group else None
                 created += _ensure_choice(
                     session,
                     node,
                     key=f"ending:{ending.key}",
                     text=f"走向「{ending.title}」",
                     next_node_id=target.node_id if target else None,
-                    cost_note=(
-                        f"代价：{ending.loses}" if ending.loses else ""
-                    ),
+                    cost_note=(f"代价：{ending.loses}" if ending.loses else ""),
                     irreversible=True,
                 )
         else:
