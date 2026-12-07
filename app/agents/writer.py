@@ -1,0 +1,77 @@
+"""D10.5b：ChapterWriter —— 按章写 4000~6000 字正文。
+
+输出纯文本（不是 JSON）：长文塞 JSON 容易被截断或转义出错。
+"""
+from __future__ import annotations
+
+import time
+
+from app.agents.base import AgentResult
+from app.services import llm
+
+SYSTEM_PROMPT = (
+    "你是长篇互动小说的作者。"
+    "只输出正文本身：不要标题、不要序号、不要解释、不要 Markdown。"
+    "写具体的动作、声音、温度与物件；不要直接解说人物的情绪。"
+    "每一段都要让读者感到「有人要失去什么」。"
+)
+
+
+def build_messages(context: dict, target_words: int) -> list[dict]:
+    lines = [
+        f"主题：{context.get('theme') or '（未提供）'}",
+        f"基调：{context.get('tone') or ''}",
+        f"禁忌：{context.get('taboos') or ''}",
+    ]
+    if context.get("style_anchor"):
+        lines.append(
+            f"语调样本（模仿其密度与节奏，不要照抄）：\n{context['style_anchor']}"
+        )
+    lines.append("")
+
+    facts = context.get("facts") or []
+    if facts:
+        lines.append("必须遵守的世界设定：")
+        lines.extend(f"- {fact}" for fact in facts)
+        lines.append("")
+
+    if context.get("previous_summary"):
+        lines.append(f"前情摘要：{context['previous_summary']}")
+        lines.append("")
+
+    lines.extend(
+        [
+            f"本章：第 {context.get('chapter_number')} 章《{context.get('chapter_title')}》",
+            f"本章要完成的取舍：{context.get('chapter_goal') or ''}",
+            f"目标篇幅：约 {target_words} 字，3~6 段。",
+            "",
+            "直接写正文。",
+        ]
+    )
+    return [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": "\n".join(lines)},
+    ]
+
+
+async def run(context: dict, *, target_words: int = 4000) -> AgentResult:
+    started = time.perf_counter()
+    try:
+        raw = await llm.generate_text(build_messages(context, target_words))
+    except llm.LLMError as exc:
+        latency = int((time.perf_counter() - started) * 1000)
+        return AgentResult("writer", {}, latency, "failed", str(exc)[:200])
+
+    latency = int((time.perf_counter() - started) * 1000)
+    text = (raw or "").strip()
+    if text.startswith("```"):
+        text = text.strip("`").strip()
+    if text.startswith("第") and "章" in text[:10]:
+        first_break = text.find("\n")
+        if first_break > 0:
+            text = text[first_break + 1 :].strip()
+
+    if len(text) < 200:
+        return AgentResult("writer", {"text": text}, latency, "failed", "正文过短")
+
+    return AgentResult("writer", {"text": text, "chars": len(text)}, latency, "ok")

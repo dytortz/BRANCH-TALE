@@ -4,6 +4,7 @@
   python -m app.cli plan --input brief.json --chapters 40
   python -m app.cli plan --input brief.json --chapters 40 --dry-run
   python -m app.cli show --story <story_id>
+  python -m app.cli write --story <story_id> --chapters 1-3 [--words 4000] [--force]
 """
 from __future__ import annotations
 
@@ -21,6 +22,13 @@ from app.services import longform
 
 def _load_brief(path: str) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def _parse_range(value: str) -> list[int]:
+    if "-" in value:
+        start, end = value.split("-", 1)
+        return list(range(int(start), int(end) + 1))
+    return [int(value)]
 
 
 def cmd_plan(args: argparse.Namespace) -> int:
@@ -55,6 +63,37 @@ def cmd_show(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_write(args: argparse.Namespace) -> int:
+    init_db()
+    numbers = _parse_range(args.chapters)
+    with Session(engine) as session:
+        for number in numbers:
+            try:
+                result = asyncio.run(
+                    longform.write_chapter(
+                        session,
+                        args.story,
+                        number,
+                        target_words=args.words,
+                        force=args.force,
+                    )
+                )
+            except longform.LongformError as exc:
+                print(f"第 {number} 章跳过：{exc}")
+                continue
+
+            if result.node is None:
+                print(f"第 {number} 章被 Gate 拦下：{result.reason}")
+                continue
+
+            print(
+                f"第 {number} 章写入 node={result.node.id[:8]} "
+                f"chars={len(result.node.prewritten_content)} "
+                f"gate={result.gate} scores={result.scores}"
+            )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -68,6 +107,13 @@ def main(argv: list[str] | None = None) -> int:
     show_parser = sub.add_parser("show", help="打印已保存的大纲")
     show_parser.add_argument("--story", required=True)
     show_parser.set_defaults(func=cmd_show)
+
+    write_parser = sub.add_parser("write", help="按章生成草稿")
+    write_parser.add_argument("--story", required=True)
+    write_parser.add_argument("--chapters", default="1", help="如 1 或 1-3")
+    write_parser.add_argument("--words", type=int, default=4000)
+    write_parser.add_argument("--force", action="store_true")
+    write_parser.set_defaults(func=cmd_write)
 
     args = parser.parse_args(argv)
     return args.func(args)
