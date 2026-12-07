@@ -23,7 +23,7 @@
 | D10 Plot + Character + Gate（AI 起草） | ✅ |
 | D11 长篇地基（四表 + 规划器 + `cli plan`） | ✅ |
 | D12 章级写作 + 共情审校 + `cli write` | ✅ |
-| D13 结局与取舍接线（闸门 1） | 🚧 进行中 |
+| D13 结局与取舍接线（闸门 1） | ✅ |
 | D14–D20 | 待做（v4 重排，见 §12） |
 
 D1 交付证据：`storyweave.db` 8 张表、`journal_mode=wal`、`pytest 1 passed`、提交 `8790d07` 已推送至 `dytortz/BRANCH-TALE`。
@@ -49,6 +49,8 @@ D10 交付证据：作者端「AI 起草」竖切（Plot/Character 并行 + 冲�
 D11 交付证据：`story_bible` / `chapter` / `ending` / `choice_effect` 四张新表（不动老表）、规划器（JSON 模式 + 重试 + 自动补结局 + ±50% 章数容差）、`cli plan`、`pytest 85 passed`、提交 `074ac9e`。
 
 D12 交付证据：章级 Writer（目标字数 + 过短扩写重试）、共情四维 Critic、Gate、章摘要回填、`cli write`；真实生成 5 章（2219–3851 字，四维 4–5 分）、`pytest 93 passed`、提交 `18f0b8f` / `1a32aca`。
+
+D13 交付证据：《灰塔·长篇》13 章全部写完（44,541 字，30 条 AgentRun、5 条 Conflict），按 D8 状态机发布；读者从第 1 章入口连走 11 步进入结局「灰烬」；`/endings` 列出三个结局；`pytest 98 passed`、提交 `cc964a6` / `0c50fa4`。**闸门 1 通过**。
 
 ---
 
