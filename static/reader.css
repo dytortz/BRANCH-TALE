@@ -667,3 +667,95 @@ body {
 
 .admin-toolbar form { margin: 0; }
 
+/* ---------- D10.5c：结局与代价 ---------- */
+
+.choice__cost {
+  flex-basis: 100%;
+  padding-left: 2.5rem;
+  margin-top: .15rem;
+  font-family: var(--sans);
+  font-size: .72rem;
+  letter-spacing: .04em;
+  color: var(--accent);
+}
+
+.ending-card {
+  margin-top: 3.2rem;
+  padding: 1.8rem 1.6rem;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent);
+  border-radius: 3px;
+  background: var(--paper-raised);
+  box-shadow: var(--shadow);
+}
+
+.ending-card__title {
+  margin: 0 0 .8rem;
+  font-size: clamp(1.5rem, 3vw + .6rem, 2.1rem);
+  letter-spacing: .04em;
+}
+
+.ending-card__epitaph {
+  margin: 0 0 .9rem;
+  color: var(--ink-soft);
+  font-size: 1.02rem;
+  line-height: 1.9;
+}
+
+.ending-card__trade {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: .8rem;
+  letter-spacing: .04em;
+  color: var(--muted);
+}
+
+.endings-page { max-width: 46rem; }
+
+.ending-list {
+  list-style: none;
+  margin: 2rem 0;
+  padding: 0;
+}
+
+.ending-list__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 1.2rem 0;
+  border-bottom: 1px dashed var(--rule);
+}
+
+.ending-list__item--reached { border-bottom-style: solid; border-color: var(--accent); }
+
+.ending-list__body { flex: 1; }
+
+.ending-list__title {
+  margin: 0;
+  font-size: 1.15rem;
+  letter-spacing: .03em;
+}
+
+.ending-list__badge {
+  margin-left: .6rem;
+  padding: .1rem .45rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  font-family: var(--sans);
+  font-size: .66rem;
+  color: var(--accent);
+}
+
+.ending-list__epitaph {
+  margin: .4rem 0 0;
+  color: var(--ink-soft);
+  font-size: .98rem;
+}
+
+.ending-list__trade {
+  margin: .35rem 0 0;
+  font-family: var(--sans);
+  font-size: .75rem;
+  color: var(--muted);
+}
+

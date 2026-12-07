@@ -6,7 +6,7 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine, select
 
 from app.agents import critic, writer
-from app.models import Chapter
+from app.models import Chapter, Choice, ChoiceEffect, Node
 from app.services import llm, longform
 
 
@@ -204,3 +204,80 @@ def test_writer_retries_when_too_short(monkeypatch):
     assert result.status == "ok"
     assert result.output["chars"] > 200
     assert len(calls) == 2
+
+
+def _make_five(session):
+    return longform.save_plan(
+        session,
+        {
+            "title": "长篇二",
+            "premise": "x",
+            "theme": "t",
+            "tone": "",
+            "taboos": "",
+            "endings": [
+                {"key": "ashes", "title": "灰烬", "loses": "名字"},
+                {"key": "name", "title": "陆昭", "loses": "身份"},
+                {"key": "keeper", "title": "守塔人", "loses": "记忆"},
+            ],
+        },
+        {
+            "chapters": [
+                {"number": 1, "title": "一", "goal": "g", "ending_key": ""},
+                {"number": 2, "title": "二", "goal": "g", "ending_key": ""},
+                {"number": 3, "title": "三", "goal": "g", "ending_key": "ashes"},
+                {"number": 4, "title": "四", "goal": "g", "ending_key": "name"},
+                {"number": 5, "title": "五", "goal": "g", "ending_key": "keeper"},
+            ],
+            "chapter_count": 5,
+        },
+    )
+
+
+def test_wire_choices_links_continue_and_endings(env, monkeypatch):
+    session, _story = env
+    _fake(monkeypatch)
+    story = _make_five(session)
+
+    for number in range(1, 6):
+        asyncio.run(longform.write_chapter(session, story.id, number))
+
+    chapters = {
+        c.number: c
+        for c in session.exec(
+            select(Chapter).where(Chapter.story_id == story.id)
+        ).all()
+    }
+
+    first = session.get(Node, chapters[1].node_id)
+    second = session.get(Node, chapters[2].node_id)
+
+    first_choices = session.exec(
+        select(Choice).where(Choice.node_id == first.id)
+    ).all()
+    assert len(first_choices) == 1
+    assert first_choices[0].text == "继续"
+    assert first_choices[0].next_node_id == second.id
+
+    second_choices = session.exec(
+        select(Choice).where(Choice.node_id == second.id)
+    ).all()
+    assert len(second_choices) == 3
+    assert {c.next_node_id for c in second_choices} == {
+        chapters[3].node_id,
+        chapters[4].node_id,
+        chapters[5].node_id,
+    }
+    effects = [session.get(ChoiceEffect, c.id) for c in second_choices]
+    assert all(e and e.cost_note.startswith("代价：") for e in effects)
+
+
+def test_wire_choices_is_idempotent(env, monkeypatch):
+    session, _story = env
+    _fake(monkeypatch)
+    story = _make_five(session)
+    asyncio.run(longform.write_chapter(session, story.id, 1))
+
+    before = len(session.exec(select(Choice)).all())
+    assert longform.wire_choices(session, story.id) == 0
+    assert len(session.exec(select(Choice)).all()) == before

@@ -11,8 +11,9 @@ from sqlmodel import Session
 from app import orchestrator
 from app.config import settings
 from app.db import get_session
+from app.models import Chapter
 from app.services import author as author_service
-from app.services import forms
+from app.services import forms, longform
 from app.services.auth import (
     COOKIE_MAX_AGE,
     COOKIE_NAME,
@@ -199,6 +200,50 @@ def story_nodes(
     return templates.TemplateResponse(
         request, "author/nodes.html", {"story": story, "rows": rows}
     )
+
+
+# ---------- D10.5c：章节页 ----------
+
+@router.get("/stories/{story_id}/chapters", response_class=HTMLResponse)
+def story_chapters(
+    request: Request, story_id: str, session: Session = Depends(get_session)
+):
+    story = _story_or_404(session, story_id)
+    rows = longform.chapters_overview(session, story_id)
+    return templates.TemplateResponse(
+        request,
+        "author/chapters.html",
+        {
+            "story": story,
+            "rows": rows,
+            "written": request.query_params.get("written") == "1",
+            "blocked": request.query_params.get("blocked") == "1",
+        },
+    )
+
+
+@router.post("/chapters/{chapter_id}/write")
+async def write_chapter_route(
+    request: Request, chapter_id: str, session: Session = Depends(get_session)
+):
+    chapter = session.get(Chapter, chapter_id)
+    if chapter is None:
+        raise HTTPException(status_code=404, detail="chapter not found")
+
+    try:
+        result = await longform.write_chapter(
+            session, chapter.story_id, chapter.number
+        )
+    except longform.LongformError:
+        return _redirect(
+            f"/author/stories/{chapter.story_id}/chapters?blocked=1"
+        )
+
+    if result.node is None:
+        return _redirect(
+            f"/author/stories/{chapter.story_id}/chapters?blocked=1"
+        )
+    return _redirect(f"/author/stories/{chapter.story_id}/chapters?written=1")
 
 
 # ---------- 节点 ----------

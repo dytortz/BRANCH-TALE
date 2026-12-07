@@ -5,7 +5,11 @@ from sqlmodel import Session
 from app.db import get_session
 from app.models import BranchSnapshot, Node
 from app.services import author as author_service
-from app.services.reader import get_reader_view, get_timeline_view
+from app.services.reader import (
+    get_endings_view,
+    get_reader_view,
+    get_timeline_view,
+)
 from app.services.snapshot import (
     COOKIE_MAX_AGE,
     COOKIE_NAME,
@@ -25,6 +29,12 @@ def index(request: Request, session: Session = Depends(get_session)):
     return templates.TemplateResponse(
         request, "landing.html", {"entries": entries, "stats": stats}
     )
+
+
+@router.get("/endings", response_class=HTMLResponse)
+def endings(request: Request, session: Session = Depends(get_session)):
+    rows = get_endings_view(session, request.cookies.get(COOKIE_NAME))
+    return templates.TemplateResponse(request, "endings.html", {"rows": rows})
 
 
 @router.get("/read/{node_id}/timeline", response_class=HTMLResponse)

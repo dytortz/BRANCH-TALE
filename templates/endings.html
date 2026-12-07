@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}结局 · StoryWeave{% endblock %}
+
+{% block content %}
+<article class="endings-page">
+  <p class="chapter__kicker">所有结局</p>
+  <h1 class="chapter__title">你可能走到的地方</h1>
+  <p class="timeline__hint">已经抵达的结局会被标出来；其余的，换一次取舍。</p>
+
+  {% if rows %}
+  <ol class="ending-list">
+    {% for row in rows %}
+    <li class="ending-list__item{% if row.reached %} ending-list__item--reached{% endif %}">
+      <div class="ending-list__body">
+        <p class="ending-list__title">
+          {{ row.title }}
+          {% if row.reached %}<span class="ending-list__badge">已抵达</span>{% endif %}
+        </p>
+        {% if row.epitaph %}<p class="ending-list__epitaph">{{ row.epitaph }}</p>{% endif %}
+        <p class="ending-list__trade">
+          {% if row.loses %}失去：{{ row.loses }}{% endif %}
+          {% if row.loses and row.keeps %} · {% endif %}
+          {% if row.keeps %}保住：{{ row.keeps }}{% endif %}
+        </p>
+      </div>
+      {% if row.reached %}
+      <span class="timeline__now">走过</span>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="ending">还没有已发布的结局。</p>
+  {% endif %}
+
+  <p><a class="link" href="/">回入口页</a></p>
+</article>
+{% endblock %}

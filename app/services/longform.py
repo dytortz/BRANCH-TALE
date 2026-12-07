@@ -11,7 +11,17 @@ from sqlmodel import Session, select
 
 from app.agents import critic, merge, planner, writer
 from app.config import settings
-from app.models import AgentRun, Chapter, Conflict, Ending, Node, Story, StoryBible
+from app.models import (
+    AgentRun,
+    Chapter,
+    Choice,
+    ChoiceEffect,
+    Conflict,
+    Ending,
+    Node,
+    Story,
+    StoryBible,
+)
 from app.services import rag
 
 
@@ -299,7 +309,160 @@ async def write_chapter(
     chapter.status = "written"
     session.add(chapter)
 
+    if chapter.ending_key:
+        ending = session.exec(
+            select(Ending).where(
+                Ending.story_id == story_id, Ending.key == chapter.ending_key
+            )
+        ).first()
+        if ending is not None and ending.node_id != node.id:
+            ending.node_id = node.id
+            session.add(ending)
+
     _store_conflicts(session, conflicts, runs)
     session.commit()
 
+    wire_choices(session, story_id)
+
     return WriteResult(node, decision, scores, conflicts, len(runs), False)
+
+
+def chapters_overview(session: Session, story_id: str) -> list[dict]:
+    chapters = session.exec(
+        select(Chapter).where(Chapter.story_id == story_id).order_by(Chapter.number)
+    ).all()
+    rows: list[dict] = []
+    for chapter in chapters:
+        node = session.get(Node, chapter.node_id) if chapter.node_id else None
+        rows.append(
+            {
+                "id": chapter.id,
+                "number": chapter.number,
+                "title": chapter.title,
+                "goal": chapter.goal,
+                "status": chapter.status,
+                "ending_key": chapter.ending_key,
+                "summary": chapter.summary,
+                "node_id": chapter.node_id,
+                "chars": (
+                    len("".join((node.prewritten_content or "").split()))
+                    if node
+                    else 0
+                ),
+            }
+        )
+    return rows
+
+
+def _ensure_choice(
+    session: Session,
+    node: Node,
+    *,
+    key: str,
+    text: str,
+    next_node_id: str | None,
+    cost_note: str,
+    irreversible: bool,
+) -> int:
+    existing = session.exec(select(Choice).where(Choice.node_id == node.id)).all()
+
+    for choice in existing:
+        effect = session.get(ChoiceEffect, choice.id)
+        if effect and (effect.effects_json or {}).get("key") == key:
+            changed = False
+            if next_node_id and choice.next_node_id != next_node_id:
+                choice.next_node_id = next_node_id
+                session.add(choice)
+                changed = True
+            if cost_note and effect.cost_note != cost_note:
+                effect.cost_note = cost_note
+                session.add(effect)
+                changed = True
+            return 0
+
+    sort_order = max((c.sort_order for c in existing), default=0) + 1
+    choice = Choice(
+        node_id=node.id,
+        text=text,
+        next_node_id=next_node_id,
+        preconditions_json={},
+        sort_order=sort_order,
+    )
+    session.add(choice)
+    session.flush()
+    session.add(
+        ChoiceEffect(
+            choice_id=choice.id,
+            cost_note=cost_note,
+            effects_json={"key": key},
+            irreversible=irreversible,
+        )
+    )
+    return 1
+
+
+def wire_choices(session: Session, story_id: str) -> int:
+    """把已写章节串起来。
+
+    普通章：一个「继续」指向下一章；
+    最后一个共享章：每个结局一个带代价的选择，指向对应结局章。
+    幂等：已有同 key 的选择只补 next_node_id。
+    """
+    chapters = session.exec(
+        select(Chapter).where(Chapter.story_id == story_id).order_by(Chapter.number)
+    ).all()
+    written = [c for c in chapters if c.node_id]
+    if not written:
+        return 0
+
+    endings = session.exec(
+        select(Ending).where(Ending.story_id == story_id).order_by(Ending.created_at)
+    ).all()
+    ending_chapter = {c.ending_key: c for c in written if c.ending_key}
+
+    # 「最后一个共享章」按大纲判定：写第 1 章时就该知道它不是终点
+    shared_numbers = [c.number for c in chapters if not c.ending_key]
+    last_shared_number = max(shared_numbers) if shared_numbers else None
+
+    by_number = {c.number: c for c in written}
+    numbers = sorted(by_number)
+
+    created = 0
+    for chapter in written:
+        if chapter.ending_key:
+            continue
+
+        node = session.get(Node, chapter.node_id)
+        if node is None:
+            continue
+
+        if chapter.number == last_shared_number:
+            for ending in endings:
+                target = ending_chapter.get(ending.key)
+                created += _ensure_choice(
+                    session,
+                    node,
+                    key=f"ending:{ending.key}",
+                    text=f"走向「{ending.title}」",
+                    next_node_id=target.node_id if target else None,
+                    cost_note=(
+                        f"代价：{ending.loses}" if ending.loses else ""
+                    ),
+                    irreversible=True,
+                )
+        else:
+            nxt = next((by_number[n] for n in numbers if n > chapter.number), None)
+            if nxt is None:
+                continue
+            created += _ensure_choice(
+                session,
+                node,
+                key="continue",
+                text="继续",
+                next_node_id=nxt.node_id,
+                cost_note="",
+                irreversible=False,
+            )
+
+    session.commit()
+    return created

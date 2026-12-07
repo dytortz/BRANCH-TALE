@@ -1,7 +1,8 @@
 """阅读器只读视图：把 ORM 对象压成模板能直接用的数据。
 
 D8：读者端只认 published —— 草稿节点返回 None（404），
-指向草稿的选择降级为「待写」，不暴露草稿的存在性。
+    指向草稿的选择降级为「待写」，不暴露草稿的存在性。
+D10.5c：结局卡片、选择代价、结局清单。
 """
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 from sqlmodel import Session, select
 
-from app.models import BranchSnapshot, Choice, Node, Story
+from app.models import BranchSnapshot, Choice, ChoiceEffect, Ending, Node, Story
 from app.services.snapshot import branch_history
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
@@ -22,10 +23,19 @@ class ChoiceView:
     id: str
     text: str
     next_node_id: str | None
+    cost_note: str = ""
 
     @property
     def is_pending(self) -> bool:
         return self.next_node_id is None
+
+
+@dataclass(frozen=True)
+class EndingView:
+    title: str
+    epitaph: str
+    loses: str
+    keeps: str
 
 
 @dataclass(frozen=True)
@@ -42,6 +52,7 @@ class ReaderView:
     branch_short: str
     can_undo: bool
     undo_target_id: str | None
+    ending: EndingView | None
 
 
 @dataclass(frozen=True)
@@ -61,6 +72,16 @@ class TimelineView:
     branch_short: str
     steps: list[TimelineStep]
     current_node_id: str
+
+
+@dataclass(frozen=True)
+class EndingRow:
+    key: str
+    title: str
+    epitaph: str
+    loses: str
+    keeps: str
+    reached: bool
 
 
 def _fmt_time(value) -> str:
@@ -106,13 +127,29 @@ def get_reader_view(
             session.get(Node, choice.next_node_id) if choice.next_node_id else None
         )
         visible = target is not None and target.status == "published"
+        effect = session.get(ChoiceEffect, choice.id)
         choices.append(
             ChoiceView(
                 id=choice.id,
                 text=choice.text,
                 next_node_id=choice.next_node_id if visible else None,
+                cost_note=effect.cost_note if effect else "",
             )
         )
+
+    ending = session.exec(
+        select(Ending).where(Ending.node_id == node.id)
+    ).first()
+    ending_view = (
+        EndingView(
+            title=ending.title,
+            epitaph=ending.epitaph,
+            loses=ending.loses,
+            keeps=ending.keeps,
+        )
+        if ending
+        else None
+    )
 
     paragraphs = [p.strip() for p in node.prewritten_content.split("\n\n") if p.strip()]
     char_count = len("".join(node.prewritten_content.split()))
@@ -135,7 +172,32 @@ def get_reader_view(
         branch_short=current_snapshot.branch_id[:8],
         can_undo=can_undo,
         undo_target_id=parent_snapshot.id if can_undo else None,
+        ending=ending_view,
     )
+
+
+def get_endings_view(session: Session, branch_id: str | None) -> list[EndingRow]:
+    reached = (
+        {snap.node_id for snap in branch_history(session, branch_id)}
+        if branch_id
+        else set()
+    )
+    rows: list[EndingRow] = []
+    for ending in session.exec(select(Ending).order_by(Ending.created_at)).all():
+        node = session.get(Node, ending.node_id) if ending.node_id else None
+        if node is None or node.status != "published":
+            continue
+        rows.append(
+            EndingRow(
+                key=ending.key,
+                title=ending.title,
+                epitaph=ending.epitaph,
+                loses=ending.loses,
+                keeps=ending.keeps,
+                reached=ending.node_id in reached,
+            )
+        )
+    return rows
 
 
 def get_timeline_view(session: Session, branch_id: str) -> TimelineView | None:

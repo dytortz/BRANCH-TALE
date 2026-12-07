@@ -151,6 +151,7 @@
 
   document.querySelectorAll("a.choice").forEach((el) => {
     el.addEventListener("click", (e) => {
+      if (el.hasAttribute("data-pending")) return; // 作者还没写：读者不触发生成
       const id = el.dataset.choiceId;
       if (!id) return;
       e.preventDefault();

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block title %}{{ story.title }} · 章节{% endblock %}
+
+{% block content %}
+<article class="admin">
+  <p class="chapter__kicker">作者工作台 · {{ story.title }}</p>
+  <h1 class="chapter__title">章节</h1>
+
+  {% if written %}<p class="form-ok">本章已生成，摘要已回填。</p>{% endif %}
+  {% if blocked %}<p class="form-error">生成被拦下（Gate 降级或模型失败），本章未写入。</p>{% endif %}
+
+  <p class="card__actions">
+    <a class="button" href="/author/stories/{{ story.id }}">节点列表</a>
+    <a class="link" href="/author/stories/{{ story.id }}/chapters">刷新</a>
+  </p>
+
+  <table class="admin-table">
+    <thead>
+      <tr><th>#</th><th>标题</th><th>状态</th><th>字数</th><th>结局</th><th>摘要</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>{{ row.number }}</td>
+        <td>{{ row.title }}</td>
+        <td>
+          <span class="badge badge--{{ 'published' if row.status == 'written' else 'draft' }}">
+            {{ '已写' if row.status == 'written' else '待写' }}
+          </span>
+        </td>
+        <td>{{ row.chars }}</td>
+        <td class="admin-muted">{{ row.ending_key or '' }}</td>
+        <td class="admin-muted">
+          {{ row.summary[:40] }}{% if row.summary|length > 40 %}…{% endif %}
+        </td>
+        <td class="admin-actions">
+          {% if row.node_id %}
+          <a class="button" href="/author/nodes/{{ row.node_id }}/edit">编辑</a>
+          {% else %}
+          <form method="post" action="/author/chapters/{{ row.id }}/write">
+            <button class="button" type="submit">生成本章</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</article>
+{% endblock %}

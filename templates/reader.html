@@ -15,7 +15,26 @@
       {% endfor %}
     </div>
 
-    {% if view.choices %}
+    {% if view.ending %}
+    <section class="ending-card">
+      <p class="chapter__kicker">结局 · {{ view.story_title }}</p>
+      <h2 class="ending-card__title">{{ view.ending.title }}</h2>
+      {% if view.ending.epitaph %}
+      <p class="ending-card__epitaph">{{ view.ending.epitaph }}</p>
+      {% endif %}
+      {% if view.ending.loses or view.ending.keeps %}
+      <p class="ending-card__trade">
+        {% if view.ending.loses %}失去：{{ view.ending.loses }}{% endif %}
+        {% if view.ending.loses and view.ending.keeps %} · {% endif %}
+        {% if view.ending.keeps %}保住：{{ view.ending.keeps }}{% endif %}
+      </p>
+      {% endif %}
+      <p class="form-actions">
+        <a class="link" href="/read/{{ view.node_id }}/timeline">看看这一路</a>
+        <a class="link" href="/endings">所有结局</a>
+      </p>
+    </section>
+    {% elif view.choices %}
     <section class="choices" aria-label="选择">
       <h2 class="choices__label">这一刻，你要做什么</h2>
 
@@ -25,6 +44,9 @@
            data-choice-id="{{ choice.id }}" data-node-id="{{ view.node_id }}">
           <span class="choice__index">{{ loop.index }}</span>
           <span class="choice__text">{{ choice.text }}</span>
+          {% if choice.cost_note %}
+          <span class="choice__cost">{{ choice.cost_note }}</span>
+          {% endif %}
           <span class="choice__arrow" aria-hidden="true">→</span>
         </a>
         {% else %}
@@ -33,6 +55,9 @@
            data-pending="1" aria-disabled="true">
           <span class="choice__index">{{ loop.index }}</span>
           <span class="choice__text">{{ choice.text }}</span>
+          {% if choice.cost_note %}
+          <span class="choice__cost">{{ choice.cost_note }}</span>
+          {% endif %}
           <span class="choice__note">作者还没写这一章</span>
         </a>
         {% endif %}
@@ -67,6 +92,7 @@
 
     <div class="state__actions">
       <a class="state__link" href="/read/{{ view.node_id }}/timeline">分支时间线</a>
+      <a class="state__link" href="/endings">结局</a>
       {% if view.can_undo %}
       <form method="post" action="/read/rollback/{{ view.undo_target_id }}">
         <button type="submit" class="button">撤回一步</button>
