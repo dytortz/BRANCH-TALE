@@ -89,3 +89,10 @@
 - 明天第一件事：D10 —— Plot + Character + Conflict + Gate，接上作者端「AI 起草」
 - 有没有偏离计划：否
 - 新增的坑：① Chroma 集合名必须 3~512 字符且首尾为字母数字；② 默认 EF 是英文模型，中文检索质量差，D11 用评测集决定是否换 embedding；③ Chroma 需要可写 `<CHROMA_DIR>`，只读环境报 `attempt to write a readonly database`；④ 检索 query 用「标题 + 选择 + 正文末尾」，别塞整篇正文
+
+### D10 · 2026-12-07
+- 做了什么：AI 起草竖切（load_context → Plot/Character 两 Agent 并行 → merge_conflicts → Gate → 生成 draft 节点并挂到断头选择）；作者端「AI 起草」按钮与「AI 草稿 · N 条 AgentRun · 冲突 M 条」横幅；AgentRun/Conflict 落库；Gate 纯函数（release/review/degrade）；pytest 81 passed
+- 卡在哪：无（代码一次通过 81 passed）
+- 明天第一件事：D11 —— 长篇地基：四张新表 + 规划器 + `cli plan`
+- 有没有偏离计划：是 —— 产品转向「单次通关 20 万字、3 结局」，D10 的单节点起草降级为逐章修补工具，主力改为分层规划流水线（PLAN v4 §12）
+- 新增的坑：① 起草产物必须是 draft/needs_review，否则读者会看到未审核内容；② 冲突去重靠 `dedup_key`，模型不给自己拼一个；③ Gate 判定必须在落库之前，避免出现半成品节点
