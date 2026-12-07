@@ -10,6 +10,17 @@
   {% if error %}<p class="form-error">{{ error }}</p>{% endif %}
   {% if saved %}<p class="form-ok">已保存。</p>{% endif %}
 
+  {% if drafted and summary %}
+  <p class="form-ok">
+    AI 草稿 · {{ summary.runs }} 条 AgentRun · 冲突 {{ summary.conflicts }} 条
+    {% if summary.high %}（其中高等级 {{ summary.high }} 条）{% endif %}
+    · 当前状态「{{ labels[node.status] }}」
+  </p>
+  {% endif %}
+  {% if draft_failed %}
+  <p class="form-error">Gate 拦下了这次起草（冲突等级过高或模型失败），没有生成节点。</p>
+  {% endif %}
+
   <form class="admin-form" method="post"
         action="{% if mode == 'new' %}/author/stories/{{ story.id }}/nodes/new{% else %}/author/nodes/{{ node.id }}/edit{% endif %}">
     <label class="field">
@@ -64,6 +75,11 @@
           <td>{{ choice.text }}</td>
           <td class="admin-muted">{{ choice.next_title }}</td>
           <td class="admin-actions">
+            {% if not choice.next_node_id %}
+            <form method="post" action="/author/choices/{{ choice.id }}/draft">
+              <button class="button" type="submit">AI 起草</button>
+            </form>
+            {% endif %}
             <a class="button" href="/author/choices/{{ choice.id }}/edit">编辑</a>
             <form method="post" action="/author/choices/{{ choice.id }}/delete"
                   onsubmit="return confirm('删除这个选择？')">

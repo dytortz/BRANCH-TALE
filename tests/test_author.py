@@ -152,3 +152,38 @@ def test_delete_choice(client):
 
     page = client.get("/author/nodes/graytower-n1/edit")
     assert "沿塔基顺时针绕行" not in page.text
+
+def _fake_draft_llm(monkeypatch):
+    async def fake_generate(messages):
+        system = messages[0]["content"]
+        if "角色状态" in system:
+            return '{"characters": {}, "deltas": [], "conflicts": []}'
+        return '{"title": "门后的雪", "text": "门后是雪。", "conflicts": []}'
+
+    monkeypatch.setattr("app.services.llm.generate_text", fake_generate)
+
+
+def test_draft_choice_creates_draft_node(client, monkeypatch):
+    _fake_draft_llm(monkeypatch)
+
+    resp = client.post("/author/choices/graytower-c3/draft", follow_redirects=False)
+    assert resp.status_code == 303
+    location = resp.headers["location"]
+    assert "drafted=1" in location
+    node_id = location.split("/")[3]
+
+    page = client.get(location)
+    assert page.status_code == 200
+    assert "AI 草稿" in page.text
+    assert "门后是雪" in page.text
+
+    # 草稿节点对读者仍不可见
+    assert client.get(f"/read/{node_id}").status_code == 404
+
+
+def test_draft_skips_when_choice_has_next(client, monkeypatch):
+    _fake_draft_llm(monkeypatch)
+
+    resp = client.post("/author/choices/graytower-c1/draft", follow_redirects=False)
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/author/nodes/graytower-n2/edit"

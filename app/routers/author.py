@@ -1,10 +1,14 @@
-"""D8：作者端。protected router 整体挂口令依赖，登录/登出放在 public router。"""
+"""D10：作者端。protected router 挂口令依赖；登录/登出与 AI 起草路由。
+
+D10 新增：对断头选择「AI 起草」→ orchestrator 跑 Agent → 生成 draft 节点并挂到选择上。
+"""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlmodel import Session
 
+from app import orchestrator
 from app.config import settings
 from app.db import get_session
 from app.services import author as author_service
@@ -260,6 +264,7 @@ def edit_node_form(
 ):
     node = _node_or_404(session, node_id)
     story = author_service.get_story(session, node.story_id)
+    drafted = request.query_params.get("drafted") == "1"
     return templates.TemplateResponse(
         request,
         "author/node_form.html",
@@ -273,6 +278,11 @@ def edit_node_form(
             "nodes": author_service.list_nodes(session, node.story_id),
             "error": None,
             "saved": request.query_params.get("saved") == "1",
+            "drafted": drafted,
+            "draft_failed": request.query_params.get("draft") == "degraded",
+            "summary": (
+                author_service.draft_summary(session, node_id) if drafted else None
+            ),
         },
     )
 
@@ -421,3 +431,34 @@ async def delete_choice(choice_id: str, session: Session = Depends(get_session))
     node_id = choice.node_id
     author_service.delete_choice(session, choice)
     return _redirect(f"/author/nodes/{node_id}/edit")
+
+
+# ---------- D10：AI 起草 ----------
+
+@router.post("/choices/{choice_id}/draft")
+async def draft_choice_route(
+    request: Request, choice_id: str, session: Session = Depends(get_session)
+):
+    """对断头选择跑一次 AI 起草；成功则生成 draft 节点并挂到该选择上。"""
+    choice = _choice_or_404(session, choice_id)
+    if choice.next_node_id:
+        return _redirect(f"/author/nodes/{choice.next_node_id}/edit")
+
+    node = _node_or_404(session, choice.node_id)
+
+    facts: list[str] = []
+    try:
+        from app.services import rag
+
+        rag.ensure_index(session, node.story_id)
+        query = f"{node.title} {choice.text} {(node.prewritten_content or '')[-200:]}"
+        facts = [hit.content for hit in rag.retrieve(node.story_id, query)]
+    except Exception:
+        pass  # 检索失败按无检索起草，D14 再做降级提示
+
+    result = await orchestrator.draft_choice(
+        session, node=node, choice=choice, facts=facts
+    )
+    if result.node is None:
+        return _redirect(f"/author/nodes/{node.id}/edit?draft=degraded")
+    return _redirect(f"/author/nodes/{result.node.id}/edit?drafted=1")

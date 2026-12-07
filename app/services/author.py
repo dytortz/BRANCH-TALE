@@ -4,6 +4,8 @@ routers 只做参数校验、跳转与错误码；表怎么查、状态怎么迁
 """
 from __future__ import annotations
 
+from app.models import AgentRun, Choice, Conflict, Node, Story, utcnow
+
 from dataclasses import dataclass
 
 from sqlmodel import Session, select
@@ -327,3 +329,20 @@ def update_choice(
 def delete_choice(session: Session, choice: Choice) -> None:
     session.delete(choice)
     session.commit()
+
+def draft_summary(session: Session, node_id: str) -> dict:
+    """AI 起草后给编辑页用的摘要：几次 AgentRun、几条冲突。"""
+    runs = session.exec(select(AgentRun).where(AgentRun.node_id == node_id)).all()
+    run_ids = [run.id for run in runs]
+    conflicts = (
+        session.exec(
+            select(Conflict).where(Conflict.agent_run_id.in_(run_ids))
+        ).all()
+        if run_ids
+        else []
+    )
+    return {
+        "runs": len(runs),
+        "conflicts": len(conflicts),
+        "high": sum(1 for c in conflicts if c.severity == "high"),
+    }
