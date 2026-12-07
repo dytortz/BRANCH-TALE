@@ -9,6 +9,21 @@ from app.agents import critic, writer
 from app.models import Chapter, Choice, ChoiceEffect, Node
 from app.services import llm, longform
 
+CLEAN_TEXT = (
+    "雪落在铁门上，他把灯举高了一点，灯芯是干的。"
+    "石阶结了一层薄冰，他数到一百一十三级，停住了。"
+    "海在下面响，像有人在很远的地方推一扇门。"
+    "他伸手去摸口袋里的火石，指尖碰到一枚铜钥匙。"
+    "钥匙上的字被磨平了，摸着却还像一个人的名字。"
+    "他张了张嘴，什么声音也没有出来。"
+    "风从门缝里挤进去，屋里的火苗歪了一下。"
+    "他低下头，把灯放在最下面一级台阶上，坐着没动。"
+    "雪很快落满了灯罩，光从雪底下透出来，很暗。"
+    "远处传来一声汽笛，像是船在雾里找岸。"
+    "他想起七年前的那个冬夜，塔火也是这样亮着。"
+    "他站起来，拍了拍膝盖上的雪，往塔上走。"
+)
+
 
 @pytest.fixture()
 def env():
@@ -45,7 +60,7 @@ def env():
         yield session, story
 
 
-DEFAULT_TEXT = "雪落在铁门上。他数到一百一十三级，停住了。" * 20
+DEFAULT_TEXT = CLEAN_TEXT
 
 
 def _fake(
@@ -78,7 +93,7 @@ def test_writer_prompt_has_bible(monkeypatch):
 
     async def fake_generate(messages, **kwargs):
         captured["messages"] = messages
-        return "雪落在铁门上。" * 40
+        return CLEAN_TEXT
 
     monkeypatch.setattr(llm, "generate_text", fake_generate)
     result = asyncio.run(
@@ -181,7 +196,7 @@ def test_writer_retries_when_too_short(monkeypatch):
         calls.append(messages)
         if len(calls) == 1:
             return "短。"
-        return "雪落在铁门上。" * 60
+        return CLEAN_TEXT
 
     monkeypatch.setattr(llm, "generate_text", fake_generate)
     result = asyncio.run(
@@ -204,6 +219,50 @@ def test_writer_retries_when_too_short(monkeypatch):
     assert result.status == "ok"
     assert result.output["chars"] > 200
     assert len(calls) == 2
+
+
+LOOP_TEXT = "他说，你藏着的呢。退了热就不烧。" * 20
+
+
+def _writer_context():
+    return {
+        "theme": "t",
+        "tone": "",
+        "taboos": "",
+        "style_anchor": "",
+        "chapter_number": 1,
+        "chapter_title": "一",
+        "chapter_goal": "g",
+        "previous_summary": "",
+        "facts": [],
+        "characters": {},
+    }
+
+
+def test_writer_rewrites_looping_text(monkeypatch):
+    calls = []
+
+    async def fake_generate(messages, **kwargs):
+        calls.append(messages)
+        return LOOP_TEXT if len(calls) == 1 else CLEAN_TEXT
+
+    monkeypatch.setattr(llm, "generate_text", fake_generate)
+    result = asyncio.run(writer.run(_writer_context(), target_words=300))
+
+    assert result.status == "ok"
+    assert len(calls) == 2
+    assert result.output["loop"]["max_sentence_repeat"] <= 3
+
+
+def test_writer_fails_on_persistent_loop(monkeypatch):
+    async def fake_generate(messages, **kwargs):
+        return LOOP_TEXT
+
+    monkeypatch.setattr(llm, "generate_text", fake_generate)
+    result = asyncio.run(writer.run(_writer_context(), target_words=300))
+
+    assert result.status == "failed"
+    assert "循环" in (result.error or "")
 
 
 def _make_five(session):

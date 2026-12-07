@@ -40,5 +40,9 @@ class Settings(BaseSettings):
     chroma_dir: str = "./chroma"
     rag_top_k: int = 5
 
+    # D15：成本估算（元 / 百万 token）
+    llm_price_in_per_m: float = 1.0
+    llm_price_out_per_m: float = 2.0
+
 
 settings = Settings()

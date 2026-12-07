@@ -9,6 +9,21 @@ from app.agents import judge
 from app.models import Node
 from app.services import evaluation, llm, longform
 
+CLEAN_TEXT = (
+    "雪落在铁门上，他把灯举高了一点，灯芯是干的。"
+    "石阶结了一层薄冰，他数到一百一十三级，停住了。"
+    "海在下面响，像有人在很远的地方推一扇门。"
+    "他伸手去摸口袋里的火石，指尖碰到一枚铜钥匙。"
+    "钥匙上的字被磨平了，摸着却还像一个人的名字。"
+    "他张了张嘴，什么声音也没有出来。"
+    "风从门缝里挤进去，屋里的火苗歪了一下。"
+    "他低下头，把灯放在最下面一级台阶上，坐着没动。"
+    "雪很快落满了灯罩，光从雪底下透出来，很暗。"
+    "远处传来一声汽笛，像是船在雾里找岸。"
+    "他想起七年前的那个冬夜，塔火也是这样亮着。"
+    "他站起来，拍了拍膝盖上的雪，往塔上走。"
+)
+
 BRIEF = {
     "title": "评测样书",
     "premise": "守塔人忘掉了自己的名字。",
@@ -55,7 +70,7 @@ def _fake(monkeypatch):
                 },
                 ensure_ascii=False,
             )
-        return "雪落在铁门上。他数到一百一十三级，停住了。" * 20
+        return CLEAN_TEXT
 
     monkeypatch.setattr(llm, "generate_text", fake_generate)
 

@@ -17,7 +17,7 @@ from pathlib import Path
 from sqlmodel import Session
 
 from app.db import engine, init_db
-from app.services import evaluation, longform
+from app.services import evaluation, longform, metering
 
 
 def _load_brief(path: str) -> dict:
@@ -112,6 +112,14 @@ def cmd_eval(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_stats(args: argparse.Namespace) -> int:
+    init_db()
+    with Session(engine) as session:
+        data = metering.story_stats(session, args.story)
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -138,6 +146,10 @@ def main(argv: list[str] | None = None) -> int:
     eval_parser.add_argument("--judge", action="store_true", help="跑一致性 judge（慢/贵）")
     eval_parser.add_argument("--out", default="")
     eval_parser.set_defaults(func=cmd_eval)
+
+    stats_parser = sub.add_parser("stats", help="写作计量与成本估算")
+    stats_parser.add_argument("--story", required=True)
+    stats_parser.set_defaults(func=cmd_stats)
 
     args = parser.parse_args(argv)
     return args.func(args)

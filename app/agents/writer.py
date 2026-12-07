@@ -1,13 +1,14 @@
 """D10.5b：ChapterWriter —— 按章写 4000~6000 字正文。
 
 输出纯文本（不是 JSON）：长文塞 JSON 容易被截断或转义出错。
+D15：写入前检查循环复读；命中则重写一次，仍坏则判失败。
 """
 from __future__ import annotations
 
 import time
 
 from app.agents.base import AgentResult
-from app.services import llm
+from app.services import llm, quality
 
 SYSTEM_PROMPT = (
     "你是长篇互动小说的作者。"
@@ -54,6 +55,17 @@ def build_messages(context: dict, target_words: int) -> list[dict]:
     ]
 
 
+def _clean(raw: str) -> str:
+    text = (raw or "").strip()
+    if text.startswith("```"):
+        text = text.strip("`").strip()
+    if text.startswith("第") and "章" in text[:10]:
+        first_break = text.find("\n")
+        if first_break > 0:
+            text = text[first_break + 1 :].strip()
+    return text
+
+
 async def _call(messages: list[dict], budget: int) -> str:
     return await llm.generate_text(messages, max_tokens=budget)
 
@@ -70,6 +82,37 @@ async def run(context: dict, *, target_words: int = 4000) -> AgentResult:
         return AgentResult("writer", {}, latency, "failed", str(exc)[:200])
 
     text = _clean(raw)
+    metrics = quality.loop_metrics(text)
+
+    # D15：整段复读就重写一次
+    if quality.is_degenerate(metrics):
+        retry_messages = messages + [
+            {
+                "role": "user",
+                "content": (
+                    "上一版出现整段重复或对话循环。请重写本章："
+                    "同一句式不超过两次，禁止复读，保持同样的密度与克制。"
+                ),
+            }
+        ]
+        try:
+            retry_text = _clean(await _call(retry_messages, budget))
+            retry_metrics = quality.loop_metrics(retry_text)
+            if not quality.is_degenerate(retry_metrics):
+                text, metrics = retry_text, retry_metrics
+        except llm.LLMError:
+            pass
+
+    metrics = quality.loop_metrics(text)
+    if quality.is_degenerate(metrics):
+        latency = int((time.perf_counter() - started) * 1000)
+        return AgentResult(
+            "writer",
+            {"text": text, "loop": metrics},
+            latency,
+            "failed",
+            "文本出现循环重复",
+        )
 
     # 20 万字最怕「每章只写两千字」：明显偏短时补一次扩写
     if len(text) < int(target_words * 0.7):
@@ -83,9 +126,10 @@ async def run(context: dict, *, target_words: int = 4000) -> AgentResult:
             }
         ]
         try:
-            raw_retry = await _call(retry_messages, budget)
-            longer = _clean(raw_retry)
-            if len(longer) > len(text):
+            longer = _clean(await _call(retry_messages, budget))
+            if len(longer) > len(text) and not quality.is_degenerate(
+                quality.loop_metrics(longer)
+            ):
                 text = longer
         except llm.LLMError:
             pass
@@ -94,15 +138,9 @@ async def run(context: dict, *, target_words: int = 4000) -> AgentResult:
     if len(text) < 200:
         return AgentResult("writer", {"text": text}, latency, "failed", "正文过短")
 
-    return AgentResult("writer", {"text": text, "chars": len(text)}, latency, "ok")
-
-
-def _clean(raw: str) -> str:
-    text = (raw or "").strip()
-    if text.startswith("```"):
-        text = text.strip("`").strip()
-    if text.startswith("第") and "章" in text[:10]:
-        first_break = text.find("\n")
-        if first_break > 0:
-            text = text[first_break + 1 :].strip()
-    return text
+    return AgentResult(
+        "writer",
+        {"text": text, "chars": len(text), "loop": quality.loop_metrics(text)},
+        latency,
+        "ok",
+    )
