@@ -21,7 +21,10 @@
 | D8 审核状态机 + 多作品 + 口令 + 读者过滤 | ✅ |
 | D9 Chroma 接入 + RAG 检索 | ✅ |
 | D10 Plot + Character + Gate（AI 起草） | ✅ |
-| D11–D20 | 待做（v4 重排，见 §12） |
+| D11 长篇地基（四表 + 规划器 + `cli plan`） | ✅ |
+| D12 章级写作 + 共情审校 + `cli write` | ✅ |
+| D13 结局与取舍接线（闸门 1） | 🚧 进行中 |
+| D14–D20 | 待做（v4 重排，见 §12） |
 
 D1 交付证据：`storyweave.db` 8 张表、`journal_mode=wal`、`pytest 1 passed`、提交 `8790d07` 已推送至 `dytortz/BRANCH-TALE`。
 
@@ -42,6 +45,10 @@ D8 交付证据：作者口令（HMAC token，未设置时仅本机）、审核�
 D9 交付证据：中文 bigram 向量 + Chroma 预计算索引（10 条事实）、`retrieve` 接入生成 prompt（top1 命中 f5、并召回 f7）、`--rebuild` CLI、`pytest 69 passed`、提交 `0a8ced9` 已推送。
 
 D10 交付证据：作者端「AI 起草」竖切（Plot/Character 并行 + 冲突合并 + Gate）、AgentRun/Conflict 落库、草稿节点不暴露给读者、`pytest 81 passed`、提交 `3c77a58` 已推送。
+
+D11 交付证据：`story_bible` / `chapter` / `ending` / `choice_effect` 四张新表（不动老表）、规划器（JSON 模式 + 重试 + 自动补结局 + ±50% 章数容差）、`cli plan`、`pytest 85 passed`、提交 `074ac9e`。
+
+D12 交付证据：章级 Writer（目标字数 + 过短扩写重试）、共情四维 Critic、Gate、章摘要回填、`cli write`；真实生成 5 章（2219–3851 字，四维 4–5 分）、`pytest 93 passed`、提交 `18f0b8f` / `1a32aca`。
 
 ---
 
