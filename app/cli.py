@@ -1,0 +1,77 @@
+"""D10.5：长篇流水线 CLI。
+
+用法：
+  python -m app.cli plan --input brief.json --chapters 40
+  python -m app.cli plan --input brief.json --chapters 40 --dry-run
+  python -m app.cli show --story <story_id>
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import sys
+from pathlib import Path
+
+from sqlmodel import Session
+
+from app.db import engine, init_db
+from app.services import longform
+
+
+def _load_brief(path: str) -> dict:
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def cmd_plan(args: argparse.Namespace) -> int:
+    brief = _load_brief(args.input)
+    try:
+        plan = asyncio.run(longform.plan_story(brief, chapter_count=args.chapters))
+    except longform.LongformError as exc:
+        print(f"简报不合法：{exc}")
+        return 1
+
+    if args.dry_run:
+        print(json.dumps(plan, ensure_ascii=False, indent=2))
+        return 0
+
+    init_db()
+    with Session(engine) as session:
+        story = longform.save_plan(session, brief, plan)
+    print(f"story={story.id}")
+    print(f"chapters={plan['chapter_count']}")
+    print(f"endings={len(brief.get('endings') or [])}")
+    return 0
+
+
+def cmd_show(args: argparse.Namespace) -> int:
+    init_db()
+    with Session(engine) as session:
+        data = longform.story_plan(session, args.story)
+    if data is None:
+        print("没有这部作品")
+        return 1
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m app.cli")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    plan_parser = sub.add_parser("plan", help="生成作品大纲")
+    plan_parser.add_argument("--input", required=True, help="brief.json 路径")
+    plan_parser.add_argument("--chapters", type=int, default=40)
+    plan_parser.add_argument("--dry-run", action="store_true")
+    plan_parser.set_defaults(func=cmd_plan)
+
+    show_parser = sub.add_parser("show", help="打印已保存的大纲")
+    show_parser.add_argument("--story", required=True)
+    show_parser.set_defaults(func=cmd_show)
+
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

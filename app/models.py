@@ -175,3 +175,58 @@ class RequestLog(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow)
 
     __table_args__ = (Index("ix_reqlog_created", "created_at"),)
+
+# ---------- D10.5：长篇流水线 ----------
+
+class StoryBible(SQLModel, table=True):
+    """故事圣经：主题、基调、禁忌、风格锚点。生成 prompt 的第一段都从这里取。"""
+    __tablename__ = "story_bible"
+
+    story_id: str = Field(foreign_key="story.id", primary_key=True)
+    theme: str = ""
+    tone: str = ""
+    taboos: str = ""
+    style_anchor: str = ""
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class Chapter(SQLModel, table=True):
+    __tablename__ = "chapter"
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    story_id: str = Field(foreign_key="story.id", index=True)
+    number: int
+    title: str
+    goal: str = ""
+    summary: str = ""
+    node_id: str | None = Field(default=None, foreign_key="node.id")
+    ending_key: str = ""          # 非空 = 这一章是某个结局的落点
+    status: str = "planned"       # planned | written
+    created_at: datetime = Field(default_factory=utcnow)
+
+    __table_args__ = (Index("ix_chapter_story_number", "story_id", "number"),)
+
+
+class Ending(SQLModel, table=True):
+    __tablename__ = "ending"
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    story_id: str = Field(foreign_key="story.id", index=True)
+    key: str                      # 稳定标识，如 "ashes"
+    title: str
+    epitaph: str = ""             # 一句余味
+    loses: str = ""               # 这个结局失去了什么
+    keeps: str = ""               # 保住了什么
+    node_id: str | None = Field(default=None, foreign_key="node.id")
+    status: str = "planned"       # planned | published
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class ChoiceEffect(SQLModel, table=True):
+    """选择的代价。D10.5 只存与展示，状态结算在 D12/D13。"""
+    __tablename__ = "choice_effect"
+
+    choice_id: str = Field(foreign_key="choice.id", primary_key=True)
+    cost_note: str = ""
+    effects_json: dict[str, Any] = Field(sa_column=Column(JSON, nullable=False))
+    irreversible: bool = False
