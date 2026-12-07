@@ -24,7 +24,8 @@
 | D11 长篇地基（四表 + 规划器 + `cli plan`） | ✅ |
 | D12 章级写作 + 共情审校 + `cli write` | ✅ |
 | D13 结局与取舍接线（闸门 1） | ✅ |
-| D14–D20 | 待做（v4 重排，见 §12） |
+| D14 评测集（重复/共情/可达/一致性） | ✅ |
+| D15–D20 | 待做（v4 重排，见 §12） |
 
 D1 交付证据：`storyweave.db` 8 张表、`journal_mode=wal`、`pytest 1 passed`、提交 `8790d07` 已推送至 `dytortz/BRANCH-TALE`。
 
@@ -51,6 +52,8 @@ D11 交付证据：`story_bible` / `chapter` / `ending` / `choice_effect` 四张
 D12 交付证据：章级 Writer（目标字数 + 过短扩写重试）、共情四维 Critic、Gate、章摘要回填、`cli write`；真实生成 5 章（2219–3851 字，四维 4–5 分）、`pytest 93 passed`、提交 `18f0b8f` / `1a32aca`。
 
 D13 交付证据：《灰塔·长篇》13 章全部写完（44,541 字，30 条 AgentRun、5 条 Conflict），按 D8 状态机发布；读者从第 1 章入口连走 11 步进入结局「灰烬」；`/endings` 列出三个结局；`pytest 98 passed`、提交 `cc964a6` / `0c50fa4`。**闸门 1 通过**。
+
+D14 交付证据：重复率 / 重复句 / 共情四维聚合 / 结局可达 BFS / 一致性 judge + `cli eval`；13 章样书评测：43,779 字、重复率 1.16%、共情 4.92·4.0·3.54·4.77、三结局全可达、judge 报 30 条（1 high 对话循环、10 mid）；`pytest 103 passed`、提交 `1ea4e94`。
 
 ---
 
